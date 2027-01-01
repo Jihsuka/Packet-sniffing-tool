@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate small, deterministic pcap samples for the packet sniffer demo."""
 import os
+import socket
 import struct
 from datetime import datetime, timedelta
 
@@ -9,6 +10,7 @@ os.makedirs(OUT, exist_ok=True)
 
 START = datetime(2026, 1, 15, 10, 0, 0)
 LOCAL = "192.168.1.100"
+LOCAL6 = "2001:db8::100"
 LOCAL_MAC = "02:00:00:00:00:01"
 REMOTE_MAC = "02:00:00:00:00:02"
 
@@ -50,6 +52,18 @@ def ether(src_mac, dst_mac, ethertype, payload):
     smac = bytes(int(x, 16) for x in src_mac.split(":"))
     dmac = bytes(int(x, 16) for x in dst_mac.split(":"))
     return dmac + smac + struct.pack("!H", ethertype) + payload
+
+
+def ip6(src, dst, proto, payload):
+    total = 40 + len(payload)
+    hdr = struct.pack("!IHBB", 0x60000000, total, proto, 64)
+    hdr += socket.inet_pton(socket.AF_INET6, src)
+    hdr += socket.inet_pton(socket.AF_INET6, dst)
+    return hdr + payload
+
+
+def ether6(src_mac, dst_mac, payload):
+    return ether(src_mac, dst_mac, 0x86dd, payload)
 
 
 def http_request(host, path, sport):
@@ -141,6 +155,42 @@ def port_scan():
     write_pcap("port-scan.pcap", packets)
 
 
+def ipv6():
+    packets = []
+    t = START
+    def add(dt, pkt):
+        nonlocal t
+        packets.append((dt, pkt))
+        t = dt + timedelta(milliseconds=20)
+
+    server6 = "2001:db8::10"
+    dns6 = "2001:4860:4860::8888"
+    sport = 42000
+    add(t, ether6(LOCAL_MAC, REMOTE_MAC, ip6(LOCAL6, server6, 6, tcp(sport, 443, 0x02))))
+    add(t, ether6(REMOTE_MAC, LOCAL_MAC, ip6(server6, LOCAL6, 6, tcp(443, sport, 0x12))))
+    add(t, ether6(LOCAL_MAC, REMOTE_MAC, ip6(LOCAL6, server6, 6, tcp(sport, 443, 0x10))))
+    add(t, ether6(LOCAL_MAC, REMOTE_MAC, ip6(LOCAL6, server6, 6, http_request("example.com", "/", sport))))
+    add(t, ether6(REMOTE_MAC, LOCAL_MAC, ip6(server6, LOCAL6, 6, http_response("example.com", sport))))
+    dns = udp(53000, 53, b"\x00\x00\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01")
+    add(t, ether6(LOCAL_MAC, REMOTE_MAC, ip6(LOCAL6, dns6, 17, dns)))
+    write_pcap("ipv6.pcap", packets)
+
+
+def edge():
+    packets = []
+    t = START
+    packets.append((t, ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+        ip(LOCAL, "151.101.1.140", 6, tcp(40000, 80, 0x02)))))
+    arp = (struct.pack("!HHBBH", 1, 0x0800, 6, 4, 1)
+           + bytes.fromhex(LOCAL_MAC.replace(":", ""))
+           + bytes([2])
+           + bytes.fromhex(REMOTE_MAC.replace(":", ""))
+           + bytes(4))
+    packets.append((t + timedelta(milliseconds=10),
+                    ether(LOCAL_MAC, REMOTE_MAC, 0x0806, arp)))
+    write_pcap("edge.pcap", packets)
+
+
 def web_dns():
     packets = []
     t = START
@@ -165,3 +215,5 @@ if __name__ == "__main__":
     syn_flood()
     port_scan()
     web_dns()
+    ipv6()
+    edge()

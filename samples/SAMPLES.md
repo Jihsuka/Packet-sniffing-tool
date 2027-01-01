@@ -9,6 +9,8 @@ All samples are synthetic and deterministic; no live traffic or real personal da
 | `port-scan.pcap` | 14 | 14 SYNs to ports 20–33 from `10.0.0.77` | 1 port-scan alert |
 | `web-dns.pcap` | 54 | HTTP request/response pairs plus DNS queries | 0 alerts |
 | `syn-flood.pcapng` | 30 | Same SYN flood in pcapng format | pcapng reads 30 packets; 1 alert |
+| `ipv6.pcap` | 6 | IPv6 TCP handshake/HTTP/UDP DNS | 0 alerts, 0 skipped |
+| `edge.pcap` | 2 | 1 IPv4 TCP packet + 1 ARP frame | 1 decoded, 1 skipped |
 
 Start time is `2026-01-15 10:00:00` local time; the host is `192.168.1.100`; the attacker is `10.0.0.50`
 (SYN flood) or `10.0.0.77` (port scan). Generate/regenerate with:
@@ -17,5 +19,5 @@ Start time is `2026-01-15 10:00:00` local time; the host is `192.168.1.100`; the
 python3 tools/make_samples.py
 ```
 
-`make_samples.py` writes the four pcap files and `syn-flood.pcapng`. The tool requires Java 17+; no Python
-dependencies are needed at runtime.
+`make_samples.py` writes the pcap files, `syn-flood.pcapng`, `ipv6.pcap` and `edge.pcap`. The tool requires Java 17+; no Python
+dependencies are needed at runtime. IPv6 TCP/UDP are decoded; ICMPv6 is not.

@@ -9,7 +9,8 @@ implemented in this educational prototype.
 ## 📸 Features
 
 - **pcap/pcapng replay** — load a capture or choose one of the bundled samples; packets are parsed from
-  Ethernet/IPv4/IPv6 into TCP, UDP, ICMP and HTTP models
+  Ethernet/IPv4/IPv6 into TCP, UDP, ICMP and HTTP models. IPv6 TCP/UDP are supported; ICMPv6 is not.
+  Skipped frames are counted and shown in the status/detail pane.
 - **Live packet capture simulation** — TCP, UDP, ICMP and HTTP packets generated in real time as a fallback
 - **Colour-coded packet table** — each protocol has its own highlight colour for instant identification
 - **Packet detail panel** — click any packet to see full protocol-level breakdown

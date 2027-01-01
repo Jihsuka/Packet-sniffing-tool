@@ -36,6 +36,8 @@ the four bundled captures are synthetic but realistic and anonymised.
 | `samples/port-scan.pcap` | 14 | 1 port-scan alert from `10.0.0.77` |
 | `samples/web-dns.pcap` | 54 | 0 alerts (HTTP request/response + DNS) |
 | `samples/syn-flood.pcapng` | 30 | pcapng support check; same 30 packets |
+| `samples/ipv6.pcap` | 6 | IPv6 TCP/UDP traffic; 0 alerts, 0 skipped |
+| `samples/edge.pcap` | 2 | Test fixture: 1 IPv4 TCP packet + 1 ARP frame; 1 skipped packet |
 
 `tools/make_samples.py` regenerates the pcap files deterministically. The pcapng file is the same SYN-flood
 stream in pcapng format. All captures use fixed timestamps (`2026-01-15 10:00:00` local start) and synthetic
@@ -64,15 +66,16 @@ pwsh -File scripts/test.ps1
 java -cp out com.packetsniffer.Main
 ```
 
-`tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, allow/block
-behaviour, CSV/JSON exporters, and the replay engine. The current suite reports **21 checks, 0 failures**.
+- `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, allow/block
+  behaviour, CSV/JSON exporters, and the replay engine. The current suite reports **26 checks, 0 failures**.
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 
 ## What is implemented
 
 - **Replay first:** pcap/pcapng reader for Ethernet/IPv4/IPv6 → TCP/UDP/ICMP/HTTP; unsupported or fragmented
-  records are skipped, not fatal.
+  records are counted and reported as skipped rather than silently lost. IPv6 TCP/UDP are supported;
+  ICMPv6 is not.
 - **Deterministic samples:** fixed timestamps and generation script; replay results are stable.
 - **Rule detection with evidence:** per-protocol flood thresholds, a 10-port scan rule, 5 s window, severity,
   packet count, destination, ports, and a sample packet in every alert.
@@ -103,7 +106,9 @@ and parsing are independent of Swing, so the smoke test can exercise them headle
 - `port-scan.pcap`: 14 packets, 1 port-scan alert (10 unique ports).
 - `web-dns.pcap`: 54 packets, 0 alerts.
 - `syn-flood.pcapng`: 30 packets, same alert.
-- Smoke test: 21 passed, 0 failed, including block/allow and export round-trips.
+- `ipv6.pcap`: 6 IPv6 TCP/UDP packets, 0 alerts, 0 skipped.
+- `edge.pcap`: 1 decoded IPv4 packet + 1 skipped ARP frame (skipped count visible).
+- Smoke test: 26 passed, 0 failed, including block/allow and export round-trips.
 
 These are results on the bundled synthetic samples, not a detection-rate benchmark on real traffic.
 

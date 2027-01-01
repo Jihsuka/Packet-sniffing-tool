@@ -514,8 +514,8 @@ public class MainWindow extends JFrame {
     }
 
     private void loadSelectedSample() {
-        String[] names = {"Normal traffic", "SYN flood", "Port scan", "Web + DNS"};
-        String[] files = {"normal.pcap", "syn-flood.pcap", "port-scan.pcap", "web-dns.pcap"};
+        String[] names = {"Normal traffic", "SYN flood", "Port scan", "Web + DNS", "IPv6 traffic"};
+                String[] files = {"normal.pcap", "syn-flood.pcap", "port-scan.pcap", "web-dns.pcap", "ipv6.pcap"};
         Object choice = JOptionPane.showInputDialog(this,
             "Choose a sample capture:", "Load sample", JOptionPane.QUESTION_MESSAGE,
             null, names, names[0]);
@@ -535,8 +535,9 @@ public class MainWindow extends JFrame {
     private void loadCaptureFile(File file) {
             try {
                 setStatus("  Loading " + file.getName() + " ...", new Color(80, 160, 220));
-                java.util.List<Packet> packets = PcapReader.read(file.toPath());
-                if (packets.isEmpty()) {
+                PcapReader.CaptureReadResult result = PcapReader.readDetailed(file.toPath());
+                                java.util.List<Packet> packets = result.packets();
+                                if (packets.isEmpty()) {
                     JOptionPane.showMessageDialog(this, "No IPv4/Ethernet packets were found in that file.",
                         "Empty capture", JOptionPane.WARNING_MESSAGE);
                     return;
@@ -547,10 +548,15 @@ public class MainWindow extends JFrame {
                 ipTableModel.clear();
                 blockedIPModel.clear();
                 detailArea.setText("  Click any row above to inspect the full packet details here.");
-                updateStats();
-                refreshBlockedIPs();
-                startBtn.setText("  PLAY REPLAY  ");
-                setStatus("  Loaded " + packets.size() + " packets — press PLAY REPLAY", new Color(80, 160, 220));
+                                updateStats();
+                                refreshBlockedIPs();
+                                startBtn.setText("  PLAY REPLAY  ");
+                                String skippedNote = result.skipped() == 0
+                                    ? ""
+                                    : " (" + result.skipped() + " skipped: " + String.join("; ", result.skippedReasons()) + ")";
+                                detailArea.setText("  Click any row above to inspect the full packet details here." + skippedNote);
+                                setStatus("  Loaded " + packets.size() + " packets" + skippedNote + " — press PLAY REPLAY",
+                                    new Color(80, 160, 220));
             } catch (Exception ex) {
                 JOptionPane.showMessageDialog(this, "Could not read capture:\n" + ex.getMessage(),
                     "Load failed", JOptionPane.ERROR_MESSAGE);

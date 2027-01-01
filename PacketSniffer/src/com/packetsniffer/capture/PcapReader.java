@@ -14,23 +14,37 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * Reads classic pcap and pcapng files and converts IPv4/ETHEREAL packets into
+ * Reads classic pcap and pcapng files and converts IPv4/IPv6 packets into
  * the application's model. TCP/UDP/ICMP/HTTP are supported; unsupported or
- * fragmented packets are skipped so one bad record does not abort a capture.
+ * fragmented packets are counted as skipped so one bad record does not abort a capture.
  */
 public final class PcapReader {
 
     private PcapReader() {}
 
     public static List<Packet> read(Path path) throws IOException {
+        return readDetailed(path).packets();
+    }
+
+    /**
+     * Reads a capture and reports packets that could not be decoded, so a
+     * partial capture is visible instead of looking complete.
+     */
+    public static CaptureReadResult readDetailed(Path path) throws IOException {
         byte[] data = Files.readAllBytes(path);
         if (data.length < 4) throw new IOException("File is too small to be a pcap/pcapng file");
-        if (isPcapNg(data)) return readPcapNg(data);
-        return readPcap(data);
+        SkipCounter skipped = new SkipCounter();
+        List<Packet> packets = isPcapNg(data) ? readPcapNg(data, skipped) : readPcap(data, skipped);
+        return new CaptureReadResult(List.copyOf(packets), skipped.total(), List.copyOf(skipped.reasons()));
     }
+
+    /** Packets plus decode/skip statistics for a capture read. */
+    public record CaptureReadResult(List<Packet> packets, int skipped, List<String> skippedReasons) {}
 
     private static boolean isPcapNg(byte[] data) {
         return data.length >= 12
@@ -40,7 +54,7 @@ public final class PcapReader {
 
     // ── Classic pcap ────────────────────────────────────────────────────────
 
-    private static List<Packet> readPcap(byte[] data) throws IOException {
+    private static List<Packet> readPcap(byte[] data, SkipCounter skipped) throws IOException {
         if (data.length < 24) throw new IOException("Truncated pcap global header");
         int magic = ((data[0] & 0xff) << 24) | ((data[1] & 0xff) << 16)
                  | ((data[2] & 0xff) << 8)  | (data[3] & 0xff);
@@ -64,7 +78,10 @@ public final class PcapReader {
             int incl = (int) readUInt(data, offset + 8, little);
             int original = (int) readUInt(data, offset + 12, little);
             offset += 16;
-            if (incl < 0 || offset + incl > data.length) throw new IOException("Truncated pcap packet record");
+            if (incl < 0 || offset + incl > data.length) {
+                skipped.skip("truncated packet record");
+                break;
+            }
             long nanos = nanosecond ? frac : frac * 1000L;
             LocalDateTime timestamp = LocalDateTime.ofInstant(
                 Instant.ofEpochSecond(sec, nanos), ZoneId.systemDefault());
@@ -72,13 +89,14 @@ public final class PcapReader {
                 network, id++, timestamp);
             offset += incl;
             if (packet != null) packets.add(packet);
+            else skipped.skip("unsupported or malformed frame");
         }
         return packets;
     }
 
     // ── pcapng ─────────────────────────────────────────────────────────────
 
-    private static List<Packet> readPcapNg(byte[] data) throws IOException {
+    private static List<Packet> readPcapNg(byte[] data, SkipCounter skipped) {
         List<Packet> packets = new ArrayList<>();
         List<Integer> linkTypes = new ArrayList<>();
         boolean little = true;
@@ -88,8 +106,10 @@ public final class PcapReader {
         while (offset + 12 <= data.length) {
             int type = readInt(data, offset, little);
             int totalLength = readInt(data, offset + 4, little);
-            if (totalLength < 12 || offset + totalLength > data.length)
-                throw new IOException("Truncated pcapng block");
+            if (totalLength < 12 || offset + totalLength > data.length) {
+                skipped.skip("truncated pcapng block");
+                break;
+            }
 
             if (type == 0x0A0D0D0A) {
                 // Section Header Block: byte-order magic is at body offset 0.
@@ -120,12 +140,31 @@ public final class PcapReader {
                             Arrays.copyOfRange(data, dataOffset, dataOffset + captured),
                             linkType, id++, time);
                         if (packet != null) packets.add(packet);
+                        else skipped.skip("unsupported or malformed frame");
+                    } else {
+                        skipped.skip("truncated packet data");
                     }
                 }
             }
             offset += totalLength;
         }
         return packets;
+    }
+
+    // ── Skip accounting ────────────────────────────────────────────────────────
+
+    private static final class SkipCounter {
+        private final List<String> reasons = new ArrayList<>();
+        private final Map<String, Integer> counts = new LinkedHashMap<>();
+
+        void skip(String reason) {
+            reasons.add(reason);
+            counts.merge(reason, 1, Integer::sum);
+        }
+
+        int total() { return reasons.size(); }
+        List<String> reasons() { return reasons; }
+        Map<String, Integer> counts() { return counts; }
     }
 
     // ── Frame / IP decoding ─────────────────────────────────────────────────
@@ -143,7 +182,10 @@ public final class PcapReader {
                 offset = 18;
             }
         } else if (linkType == 101) { // Raw IP
-            etherType = 0x0800;
+            int version = frame[offset] >> 4;
+            if (version == 4) return parseIpv4(frame, offset, id, timestamp);
+            if (version == 6) return parseIpv6(frame, offset, id, timestamp);
+            return null;
         } else if (linkType == 113) { // Linux cooked capture
             if (frame.length < 16) return null;
             etherType = ((frame[14] & 0xff) << 8) | (frame[15] & 0xff);
@@ -153,7 +195,8 @@ public final class PcapReader {
         }
 
         if (etherType == 0x0800) return parseIpv4(frame, offset, id, timestamp);
-        return null; // IPv6 is not represented by the current model
+        if (etherType == 0x86dd) return parseIpv6(frame, offset, id, timestamp);
+        return null;
     }
 
     private static Packet parseIpv4(byte[] frame, int offset, int id, LocalDateTime timestamp) {
@@ -181,6 +224,61 @@ public final class PcapReader {
             case 1  -> parseIcmp(frame, payloadOffset, payloadLength, id, timestamp, source, destination);
             default -> null;
         };
+    }
+
+    private static Packet parseIpv6(byte[] frame, int offset, int id, LocalDateTime timestamp) {
+        if (offset + 40 > frame.length) return null;
+        if ((frame[offset] >> 4) != 6) return null;
+
+        int payloadLength = ((frame[offset + 4] & 0xff) << 8) | (frame[offset + 5] & 0xff);
+        int end = offset + 40 + payloadLength;
+        if (end > frame.length) end = frame.length;
+        int cursor = offset + 40;
+        int remaining = end - cursor;
+        int nextHeader = frame[offset + 6] & 0xff;
+        String source = ipToString6(frame, offset + 8);
+        String destination = ipToString6(frame, offset + 24);
+
+        // Skip extension headers; fragment headers are accepted only if offset 0.
+        while (remaining > 0 && nextHeader != 6 && nextHeader != 17 && nextHeader != 58) {
+            if (remaining < 2) return null;
+            int next = frame[cursor] & 0xff;
+            int follow = next;
+            int headerLength;
+            if (next == 0 || next == 43 || next == 60) {
+                headerLength = (frame[cursor + 1] & 0xff + 1) * 8;
+            } else if (next == 44) {
+                if (remaining < 8) return null;
+                int fragmentOffset = ((frame[cursor + 2] & 0xff) << 3) | (frame[cursor + 3] >> 5);
+                if (fragmentOffset != 0) return null;
+                headerLength = 8;
+                follow = frame[cursor + 3] & 0xff;
+            } else if (next == 51) {
+                headerLength = (frame[cursor + 1] & 0xff + 2) * 4;
+            } else {
+                return null;
+            }
+            if (headerLength > remaining) return null;
+            cursor += headerLength;
+            remaining -= headerLength;
+            nextHeader = follow;
+        }
+
+        if (remaining <= 0) return null;
+        return switch (nextHeader) {
+            case 6 -> parseTcp(frame, cursor, remaining, id, timestamp, source, destination);
+            case 17 -> parseUdp(frame, cursor, remaining, id, timestamp, source, destination);
+            default -> null; // ICMPv6 is not represented by the current model
+        };
+    }
+
+    private static String ipToString6(byte[] data, int offset) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 16; i += 2) {
+            if (i > 0) sb.append(':');
+            sb.append(String.format("%02x", (data[offset + i] & 0xff) << 8 | (data[offset + i + 1] & 0xff)));
+        }
+        return sb.toString();
     }
 
     private static Packet parseTcp(byte[] frame, int offset, int length, int id,

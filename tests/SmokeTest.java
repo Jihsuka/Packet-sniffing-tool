@@ -55,6 +55,16 @@ public class SmokeTest {
         List<Packet> pcapng = PcapReader.read(Path.of("samples/syn-flood.pcapng"));
         check(pcapng.size() == syn.size(), "pcapng replay reads the same packet count");
 
+        PcapReader.CaptureReadResult v6 = PcapReader.readDetailed(Path.of("samples/ipv6.pcap"));
+        check(v6.packets().size() == 6, "IPv6 sample reads 6 packets, got " + v6.packets().size());
+        check(v6.skipped() == 0, "IPv6 sample has no skipped packets");
+        boolean hasV6Tcp = v6.packets().stream().anyMatch(p -> p.getSourceIP().startsWith("2001:db8:"));
+        check(hasV6Tcp, "IPv6 sample contains IPv6 TCP traffic");
+
+        PcapReader.CaptureReadResult edge = PcapReader.readDetailed(Path.of("samples/edge.pcap"));
+        check(edge.packets().size() == 1, "edge fixture decodes 1 packet, got " + edge.packets().size());
+        check(edge.skipped() == 1, "edge fixture reports 1 skipped packet, got " + edge.skipped());
+
         // Block/allow is explicit and affects subsequent packets.
         TCPPacket probe = new TCPPacket(9999, "10.0.0.50", "192.168.1.100", 60, new byte[60],
             40000, 80, true, false, false, false, 1, 65535, LocalDateTime.of(2026, 1, 15, 10, 0, 1));
