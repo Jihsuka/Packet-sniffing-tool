@@ -2,6 +2,7 @@
 param(
     [string]$OutputDirectory = (Join-Path (Get-Location) 'samples/windows-sampler'),
     [int]$IntervalSeconds = 1,
+    [int]$DurationSeconds = 0,
     [switch]$Once
 )
 
@@ -122,9 +123,10 @@ if ($Once) {
     exit 0
 }
 
+$deadline = if ($DurationSeconds -gt 0) { (Get-Date).AddSeconds($DurationSeconds) } else { [datetime]::MaxValue }
 $active = @{}
 try {
-    while ($true) {
+    while ((Get-Date) -lt $deadline) {
         $now = Get-Date
         $current = Get-ConnectionMap
         $vpnCache = @{}

@@ -39,8 +39,8 @@ powershell -ExecutionPolicy Bypass -File tools/WindowsAttributionSampler.ps1 `
 ```
 
 Run it while you capture/play traffic, then stop it; on exit it flushes open connections. Load the latest
-`attribution-*.tsv` with **File → Load Attribution Events...**. `--Once` emits only the current TCP snapshot
-and is useful for a smoke test, not history. This is TCP-only: `Get-NetUDPEndpoint` does not expose remote
+`attribution-*.tsv` with **File → Load Attribution Events...**. `-DurationSeconds N` gives a bounded run
+(for tests/quick checks); `--Once` emits only the current TCP snapshot and is useful for a smoke test, not history. This is TCP-only: `Get-NetUDPEndpoint` does not expose remote
 endpoints, so UDP attribution still needs ETW/EDR/manual mapping. VPN flags come from route/interface-name
 matching; that is evidence, but not a tunnel guarantee. The sampler is not a packet capture and does not
 replace live capture. An old pcap with no matching log/metadata remains process-`unknown`.
