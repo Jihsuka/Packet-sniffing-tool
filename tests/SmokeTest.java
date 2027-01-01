@@ -14,6 +14,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
+import java.util.zip.ZipFile;
 
 /**
  * Dependency-free smoke test for the replay reader, detector, block/allow
@@ -146,9 +148,27 @@ public class SmokeTest {
         check(Files.exists(cliOut.resolve("packets.json")) && Files.exists(cliOut.resolve("alerts.json")),
             "headless CLI writes JSON exports");
         String cliSummary = Files.readString(cliOut.resolve("summary.txt"), StandardCharsets.UTF_8);
-        check(cliSummary.contains("Alerts: 1") && cliSummary.contains("20 packet(s)"),
-            "headless CLI summary has one alert with evidence");
+                check(cliSummary.contains("Alerts: 1") && cliSummary.contains("20 packet(s)"),
+                    "headless CLI summary has one alert with evidence");
 
+                Path bundle = cliOut.resolve("case.zip");
+                int bundleExit = ReplayCli.run(new String[]{
+                    "--capture", "samples/syn-flood.pcap", "--out", cliOut.toString(),
+                    "--bundle", bundle.toString()});
+                check(bundleExit == 0, "headless CLI case bundle exits 0, got " + bundleExit);
+                check(Files.exists(bundle), "headless CLI writes a case bundle");
+                try (ZipFile zip = new ZipFile(bundle.toFile())) {
+                    Set<String> entries = new java.util.HashSet<>();
+                                var enumeration = zip.entries();
+                                while (enumeration.hasMoreElements()) entries.add(enumeration.nextElement().getName());
+                    check(entries.contains("capture/syn-flood.pcap"), "case bundle contains the capture");
+                    check(entries.contains("packets.csv") && entries.contains("alerts.csv"),
+                        "case bundle contains CSV exports");
+                    check(entries.contains("view-packets.csv") && entries.contains("SHA256SUMS.txt"),
+                        "case bundle contains the view export and checksums");
+                }
+
+        System.out.println("PASSED: " + passed + "  FAILED: " + failed);
         if (failed > 0) System.exit(1);
     }
 

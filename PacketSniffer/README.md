@@ -14,7 +14,10 @@ implemented in this educational prototype.
 - **Live packet capture simulation** — TCP, UDP, ICMP and HTTP packets generated in real time as a fallback
 - **Colour-coded packet table** — each protocol has its own highlight colour for instant identification
 - **Headless replay/CLI:** run `com.packetsniffer.cli.ReplayCli` with `--capture` and `--out` to produce
-  packets/alerts CSV+JSON and a summary without starting Swing.
+  packets/alerts CSV+JSON and a summary without starting Swing; add `--bundle case.zip` for a ZIP with
+  the capture, exports, summary, and SHA-256 checksums.
+- **Case bundles:** GUI **File → Export Case Bundle ZIP...** includes the capture, full/filtered packet
+  exports, alert exports, summary, and checksums.
 - **Packet detail panel** — click any packet to see full protocol-level breakdown
 - **Multi-criteria filtering** — filter by protocol, IP address, port number, or any combination
 - **Capture controls** — Start/Pause/Resume/Stop/Clear with adjustable replay speed (1–20 packets/sec)

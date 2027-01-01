@@ -60,7 +60,7 @@ java -cp out com.packetsniffer.Main
 
 # headless replay (same detector/export path, no Swing)
 java -cp out com.packetsniffer.cli.ReplayCli \
-  --capture samples/syn-flood.pcap --out cli-out
+  --capture samples/syn-flood.pcap --out cli-out --bundle cli-out/case.zip
 ```
 
 On Windows PowerShell:
@@ -72,8 +72,8 @@ java -cp out com.packetsniffer.Main
 ```
 
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
-  boundaries, allow/block behaviour, CSV/JSON exporters, the replay engine, and the headless CLI. The
-  current suite reports **37 checks, 0 failures**.
+  boundaries, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI, and
+    case-bundle contents. The current suite reports **42 checks, 0 failures**.
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 
@@ -91,6 +91,8 @@ GitHub Actions runs the same compile/test/build steps on Windows.
 - **Table safety:** the GUI shows the current capture; it does not load an unbounded live stream.
 - **Headless replay:** `com.packetsniffer.cli.ReplayCli` loads a capture, runs the detector, and writes
   `packets.csv/json`, `alerts.csv/json`, and a deterministic `summary.txt` without starting Swing.
+  Add `--bundle case.zip` for a self-contained ZIP with the capture, exports, summary, and SHA-256
+  checksums; the GUI exposes the same action under **File → Export Case Bundle ZIP...**.
 
 ## Architecture
 

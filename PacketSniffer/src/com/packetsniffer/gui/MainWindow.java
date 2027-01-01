@@ -22,6 +22,10 @@ public class MainWindow extends JFrame {
 
     private final CaptureEngine engine = new CaptureEngine();
 
+    private File currentCaptureFile;
+    private int currentSkipped;
+    private java.util.List<String> currentSkippedReasons = new ArrayList<>();
+
     //Packets
     private JTable packetTable;
     private PacketTableModel tableModel;
@@ -485,17 +489,20 @@ public class MainWindow extends JFrame {
         JMenuItem exportAlertsCsv = new JMenuItem("Export Alerts CSV...");
         exportAlertsCsv.addActionListener(e -> exportAlerts(false));
         JMenuItem exportAlertsJson = new JMenuItem("Export Alerts JSON...");
-        exportAlertsJson.addActionListener(e -> exportAlerts(true));
+                exportAlertsJson.addActionListener(e -> exportAlerts(true));
+                JMenuItem exportCase = new JMenuItem("Export Case Bundle ZIP...");
+                exportCase.addActionListener(e -> exportCaseBundle());
 
-        file.add(open);
+                file.add(open);
         file.add(sample);
         file.addSeparator();
         file.add(exportPacketsCsv);
         file.add(exportPacketsJson);
         file.addSeparator();
         file.add(exportAlertsCsv);
-        file.add(exportAlertsJson);
-        file.addSeparator();
+                file.add(exportAlertsJson);
+                file.add(exportCase);
+                file.addSeparator();
         JMenuItem exit = new JMenuItem("Exit");
         exit.addActionListener(e -> System.exit(0));
         file.add(exit);
@@ -537,6 +544,9 @@ public class MainWindow extends JFrame {
             try {
                 setStatus("  Loading " + file.getName() + " ...", new Color(80, 160, 220));
                 PcapReader.CaptureReadResult result = PcapReader.readDetailed(file.toPath());
+                                currentCaptureFile = file;
+                                currentSkipped = result.skipped();
+                                currentSkippedReasons = new ArrayList<>(result.skippedReasons());
                                 java.util.List<Packet> packets = result.packets();
                                 if (packets.isEmpty()) {
                     JOptionPane.showMessageDialog(this, "No IPv4/Ethernet packets were found in that file.",
@@ -611,6 +621,36 @@ public class MainWindow extends JFrame {
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(this, "Export failed:\n" + ex.getMessage(), "Export failed",
                 JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void exportCaseBundle() {
+        if (currentCaptureFile == null) {
+            JOptionPane.showMessageDialog(this, "Open or load a capture before exporting a case bundle.",
+                "Nothing to export", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        if (engine.getTotalCaptured() == 0) {
+            JOptionPane.showMessageDialog(this, "Replay the capture before exporting a case bundle.",
+                "Nothing to export", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Export case bundle");
+        chooser.setFileFilter(new FileNameExtensionFilter("ZIP", "zip"));
+        chooser.setSelectedFile(new File("case-bundle.zip"));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File file = chooser.getSelectedFile();
+        if (!file.getName().toLowerCase().endsWith(".zip")) file = new File(file.getPath() + ".zip");
+        try {
+            CaseBundle.export(currentCaptureFile, engine.getCapturedPackets(),
+                engine.getFilteredPackets(), engine.getThreatDetector().getAlertHistory(),
+                currentSkipped, currentSkippedReasons, file);
+            setStatus("  Exported case bundle with " + engine.getThreatDetector().getAlertCount()
+                + " alert(s) to " + file.getName(), new Color(50, 180, 90));
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "Case bundle export failed:\n" + ex.getMessage(),
+                "Export failed", JOptionPane.ERROR_MESSAGE);
         }
     }
 

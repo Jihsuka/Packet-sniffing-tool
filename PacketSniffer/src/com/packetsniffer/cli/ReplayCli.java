@@ -1,6 +1,7 @@
 package com.packetsniffer.cli;
 
 import com.packetsniffer.capture.PcapReader;
+import com.packetsniffer.gui.CaseBundle;
 import com.packetsniffer.gui.ExportUtil;
 import com.packetsniffer.model.Packet;
 import com.packetsniffer.security.ThreatAlert;
@@ -23,6 +24,7 @@ public final class ReplayCli {
     public static int run(String[] args) {
         String capture = null;
         String out = "cli-output";
+        String bundle = null;
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
                 case "--capture" -> {
@@ -32,6 +34,10 @@ public final class ReplayCli {
                 case "--out" -> {
                     if (i + 1 >= args.length) return usage("Missing value for --out");
                     out = args[++i];
+                }
+                case "--bundle" -> {
+                    if (i + 1 >= args.length) return usage("Missing value for --bundle");
+                    bundle = args[++i];
                 }
                 case "--help", "-h" -> {
                     System.out.println(usageText());
@@ -86,6 +92,11 @@ public final class ReplayCli {
                 System.out.println("  " + alert.getAttackType().getName() + " from " + alert.getSourceIP()
                     + " | " + alert.getEvidence());
             }
+            if (bundle != null) {
+                CaseBundle.export(input.toFile(), result.packets(), result.packets(), alerts,
+                    result.skipped(), result.skippedReasons(), Path.of(bundle).toFile());
+                System.out.println("Case bundle: " + Path.of(bundle).toAbsolutePath());
+            }
             System.out.println("Output: " + output.toAbsolutePath());
             return 0;
         } catch (Exception e) {
@@ -102,10 +113,12 @@ public final class ReplayCli {
 
     private static String usageText() {
         return """
-            Usage: java -cp out com.packetsniffer.cli.ReplayCli --capture <file.pcap|pcapng> [--out <dir>]
+            Usage: java -cp out com.packetsniffer.cli.ReplayCli --capture <file.pcap|pcapng> [--out <dir>] [--bundle <case.zip>]
 
             Loads a capture, runs the detector, and writes packets.csv/json and
-            alerts.csv/json plus summary.txt. Exit 0 on success, 2 on bad input.
+            alerts.csv/json plus summary.txt. With --bundle, also writes a ZIP
+            containing the capture, exports, summary, and SHA-256 checksums.
+            Exit 0 on success, 2 on bad input.
             """;
     }
 
