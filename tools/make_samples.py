@@ -155,6 +155,17 @@ def port_scan():
     write_pcap("port-scan.pcap", packets)
 
 
+def udp_flood():
+    packets = []
+    t = START
+    for i in range(40):
+        packets.append((t + timedelta(milliseconds=100 * i),
+            ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                ip("10.0.0.50", "192.168.1.100", 17,
+                   udp(50000 + i, 53000, b"U" * 32)))))
+    write_pcap("udp-flood.pcap", packets)
+
+
 def ipv6():
     packets = []
     t = START
@@ -215,5 +226,6 @@ if __name__ == "__main__":
     syn_flood()
     port_scan()
     web_dns()
+    udp_flood()
     ipv6()
     edge()

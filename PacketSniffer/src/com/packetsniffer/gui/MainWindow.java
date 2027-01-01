@@ -514,8 +514,9 @@ public class MainWindow extends JFrame {
     }
 
     private void loadSelectedSample() {
-        String[] names = {"Normal traffic", "SYN flood", "Port scan", "Web + DNS", "IPv6 traffic"};
-                String[] files = {"normal.pcap", "syn-flood.pcap", "port-scan.pcap", "web-dns.pcap", "ipv6.pcap"};
+        String[] names = {"Normal traffic", "SYN flood", "Port scan", "Web + DNS", "UDP flood", "IPv6 traffic"};
+                String[] files = {"normal.pcap", "syn-flood.pcap", "port-scan.pcap", "web-dns.pcap",
+                    "udp-flood.pcap", "ipv6.pcap"};
         Object choice = JOptionPane.showInputDialog(this,
             "Choose a sample capture:", "Load sample", JOptionPane.QUESTION_MESSAGE,
             null, names, names[0]);

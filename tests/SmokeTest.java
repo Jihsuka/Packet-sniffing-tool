@@ -3,6 +3,7 @@ import com.packetsniffer.capture.PcapReader;
 import com.packetsniffer.gui.ExportUtil;
 import com.packetsniffer.model.Packet;
 import com.packetsniffer.model.TCPPacket;
+import com.packetsniffer.model.UDPPacket;
 import com.packetsniffer.security.ThreatAlert;
 import com.packetsniffer.security.ThreatDetector;
 
@@ -45,7 +46,27 @@ public class SmokeTest {
         for (Packet p : scan) scanDetector.analyse(p);
         check(scanDetector.getAlertCount() == 1, "port scan sample has one alert");
         check(scanDetector.getAlertHistory().get(0).getAttackType().name().equals("PORT_SCAN"),
-            "alert is PORT_SCAN");
+                    "alert is PORT_SCAN");
+
+                List<Packet> udp = PcapReader.read(Path.of("samples/udp-flood.pcap"));
+        check(udp.size() == 40, "UDP flood sample has 40 packets, got " + udp.size());
+        ThreatDetector udpDetector = new Detector();
+        for (Packet p : udp) udpDetector.analyse(p);
+        check(udpDetector.getAlertCount() == 1, "UDP flood sample has one alert");
+        check(udpDetector.getAlertHistory().get(0).getAttackType().name().equals("UDP_FLOOD"),
+            "UDP flood alert is UDP_FLOOD");
+        check(udpDetector.getAlertHistory().get(0).getPacketCount() == 30,
+            "UDP flood alert counts 30 packets, got " + udpDetector.getAlertHistory().get(0).getPacketCount());
+
+        // Exactly 29 UDP packets stay below the 30-packet threshold; 30 fire.
+        ThreatDetector below = new Detector();
+        for (int i = 0; i < 29; i++) below.analyse(udpProbe(i, LocalDateTime.of(2026, 1, 15, 10, 5, 0)));
+        check(below.getAlertCount() == 0, "29 UDP packets do not trigger a flood");
+        ThreatDetector at = new Detector();
+        for (int i = 0; i < 30; i++) at.analyse(udpProbe(i, LocalDateTime.of(2026, 1, 15, 10, 5, 0)));
+        check(at.getAlertCount() == 1, "30 UDP packets trigger a flood");
+        check(at.getAlertHistory().get(0).getPacketCount() == 30,
+            "UDP boundary alert counts 30 packets");
 
         List<Packet> web = PcapReader.read(Path.of("samples/web-dns.pcap"));
         ThreatDetector webDetector = new Detector();
@@ -117,6 +138,16 @@ public class SmokeTest {
 
         System.out.println("PASSED: " + passed + "  FAILED: " + failed);
         if (failed > 0) System.exit(1);
+    }
+
+    private static TCPPacket probe(int id, LocalDateTime timestamp) {
+        return new TCPPacket(id, "10.0.0.50", "192.168.1.100", 60, new byte[60],
+            40000, 80, true, false, false, false, 1, 65535, timestamp);
+    }
+
+    private static UDPPacket udpProbe(int id, LocalDateTime timestamp) {
+        return new UDPPacket(id, "10.0.0.50", "192.168.1.100", 100, new byte[100],
+            50000, 53000, 0, timestamp);
     }
 
     private static final class Detector extends ThreatDetector {

@@ -35,6 +35,7 @@ the four bundled captures are synthetic but realistic and anonymised.
 | `samples/syn-flood.pcap` | 30 | 1 SYN flood alert from `10.0.0.50` |
 | `samples/port-scan.pcap` | 14 | 1 port-scan alert from `10.0.0.77` |
 | `samples/web-dns.pcap` | 54 | 0 alerts (HTTP request/response + DNS) |
+| `samples/udp-flood.pcap` | 40 | 1 UDP flood alert from `10.0.0.50` (30-packet count) |
 | `samples/syn-flood.pcapng` | 30 | pcapng support check; same 30 packets |
 | `samples/ipv6.pcap` | 6 | IPv6 TCP/UDP traffic; 0 alerts, 0 skipped |
 | `samples/edge.pcap` | 2 | Test fixture: 1 IPv4 TCP packet + 1 ARP frame; 1 skipped packet |
@@ -67,7 +68,7 @@ java -cp out com.packetsniffer.Main
 ```
 
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, allow/block
-  behaviour, CSV/JSON exporters, and the replay engine. The current suite reports **26 checks, 0 failures**.
+  behaviour, CSV/JSON exporters, and the replay engine. The current suite reports **33 checks, 0 failures**.
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 
@@ -77,8 +78,8 @@ GitHub Actions runs the same compile/test/build steps on Windows.
   records are counted and reported as skipped rather than silently lost. IPv6 TCP/UDP are supported;
   ICMPv6 is not.
 - **Deterministic samples:** fixed timestamps and generation script; replay results are stable.
-- **Rule detection with evidence:** per-protocol flood thresholds, a 10-port scan rule, 5 s window, severity,
-  packet count, destination, ports, and a sample packet in every alert.
+- **Rule detection with evidence:** per-protocol flood thresholds (SYN/UDP/ICMP/HTTP), a 10-port scan rule,
+  5 s window, severity, packet count, destination, ports, and a sample packet in every alert.
 - **Explicit response:** allowlist/ignore and block; block asks for confirmation and is not silent.
 - **Export:** packets and alerts to CSV/JSON via the File menu.
 - **UI states:** loading, empty/no-results, blocked/allowed states, and correct Start/Pause/Stop/Clear labels.
@@ -105,10 +106,11 @@ and parsing are independent of Swing, so the smoke test can exercise them headle
 - `syn-flood.pcap`: 30 packets, 1 SYN flood alert (20 packets in 5 s).
 - `port-scan.pcap`: 14 packets, 1 port-scan alert (10 unique ports).
 - `web-dns.pcap`: 54 packets, 0 alerts.
+- `udp-flood.pcap`: 40 packets, 1 UDP flood alert (30-packet count).
 - `syn-flood.pcapng`: 30 packets, same alert.
 - `ipv6.pcap`: 6 IPv6 TCP/UDP packets, 0 alerts, 0 skipped.
 - `edge.pcap`: 1 decoded IPv4 packet + 1 skipped ARP frame (skipped count visible).
-- Smoke test: 26 passed, 0 failed, including block/allow and export round-trips.
+- Smoke test: 33 passed, 0 failed, including block/allow and export round-trips.
 
 These are results on the bundled synthetic samples, not a detection-rate benchmark on real traffic.
 
