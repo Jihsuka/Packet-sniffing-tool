@@ -97,6 +97,10 @@ GitHub Actions runs the same compile/test/build steps on Windows.
 - **Export:** packets and alerts to CSV/JSON via the File menu, or through the headless CLI.
 - **UI states:** loading, empty/no-results, blocked/allowed states, and correct Start/Pause/Stop/Clear labels.
 - **Table safety:** the GUI shows the current capture; it does not load an unbounded live stream.
+- **Large-capture paging:** the packet table renders 500 rows per page with previous/next controls; a
+  600-packet UI check showed page 1/2 (500 rows) and page 2/2 (100 rows).
+- **Load benchmark:** `LoadBenchmark` measured 200,000 small UDP packets in 189 ms with a 53.4 MB heap
+  delta on this checkout (reader throughput only; see `docs/large-load-benchmark.txt`).
 - **Headless replay:** `com.packetsniffer.cli.ReplayCli` loads a capture, runs the detector, and writes
   `packets.csv/json`, `alerts.csv/json`, and a deterministic `summary.txt` without starting Swing.
   Add `--bundle case.zip` for a self-contained ZIP with the capture, exports, summary, and SHA-256
@@ -115,6 +119,7 @@ gui/ExportUtil.java              CSV/JSON writers
 gui/CaseBundle.java              ZIP evidence bundle + SHA-256
 cli/ReplayCli.java               headless replay/export
 tools/CalibrationReport.java      labeled TP/FP/FN report
+tools/LoadBenchmark.java         capture-read timing/heap benchmark
 ```
 
 Replay goes through `PcapReader` → `CaptureEngine.loadCapture` → `ThreatDetector` → GUI listeners. Detection
@@ -148,6 +153,8 @@ These are results on the bundled synthetic samples, not a detection-rate benchma
 - No full dissector, packet reassembly, TLS decryption, SIEM export or AI/ML detection.
 - The detector is calibrated against these small synthetic samples; do not read it as a production false-positive
   rate.
+- Large-capture paging limits rendered rows, but the capture is still fully read into memory; load progress/cancel
+  and streaming ingestion are not implemented.
 - Alert/block state is in memory and resets when the app restarts.
 
 ## Author

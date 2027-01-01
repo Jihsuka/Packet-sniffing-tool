@@ -18,6 +18,8 @@ implemented in this educational prototype.
   the capture, exports, summary, and SHA-256 checksums.
 - **Case bundles:** GUI **File → Export Case Bundle ZIP...** includes the capture, full/filtered packet
   exports, alert exports, summary, and checksums.
+- **Paging / benchmark:** the packet table renders 500 rows per page with previous/next controls;
+  `LoadBenchmark` reports read throughput and heap delta for large captures.
 - **Calibration:** 11 labeled synthetic scenarios with `com.packetsniffer.tools.CalibrationReport`
   (3 TP / 0 FP / 0 FN on this checkout); the report is in `docs/calibration-report.txt`.
 - **Packet detail panel** — click any packet to see full protocol-level breakdown

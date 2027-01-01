@@ -1,0 +1,6 @@
+Large synthetic load benchmark (this checkout)
+===============================================
+capture=large-200k.pcap packets=200000 skipped=0 elapsed_ms=189 throughput_packets_per_sec=1058201.1 heap_delta_mb=53.4
+
+Generated with 200,000 small UDP packets; measured with `java -Xmx1g -cp out com.packetsniffer.tools.LoadBenchmark`.
+This is reader throughput only, not UI rendering or replay throughput.

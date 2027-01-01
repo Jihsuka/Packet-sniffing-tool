@@ -43,12 +43,15 @@ public class MainWindow extends JFrame {
     private JLabel alertCountLabel, blockedCountLabel, allowedCountLabel;
 
     //Control
-    private JLabel statusLabel, statsLabel;
     private JTabbedPane tabbedPane;
     private JButton startBtn, pauseBtn, stopBtn, clearBtn;
+    private JButton prevPage, nextPage;
+    private JLabel pageLabel, statusLabel, statsLabel;
     private JComboBox<String> protocolFilter;
     private JTextField ipFilter, portFilter;
     private JSpinner rateSpinner;
+    private int currentPage = 0;
+    private static final int PAGE_SIZE = 500;
 
     //Color scheme
     private static final Color C_TCP   = new Color(220, 240, 255);
@@ -217,11 +220,20 @@ public class MainWindow extends JFrame {
         row.add(portFilter);
 
         JButton applyBtn = makeBtn(" Apply Filter ", new Color(0, 100, 190), Color.WHITE, 12);
-        JButton resetBtn = makeBtn(" Reset Filter ", new Color(100, 100, 110), Color.WHITE, 12);
-        applyBtn.addActionListener(e -> onApplyFilter());
-        resetBtn.addActionListener(e -> onClearFilter());
-        row.add(applyBtn);
-        row.add(resetBtn);
+                JButton resetBtn = makeBtn(" Reset Filter ", new Color(100, 100, 110), Color.WHITE, 12);
+                prevPage = makeBtn(" ◀ ", new Color(100, 100, 110), Color.WHITE, 12);
+                nextPage = makeBtn(" ▶ ", new Color(100, 100, 110), Color.WHITE, 12);
+                pageLabel = new JLabel("Page 1/1");
+                applyBtn.addActionListener(e -> onApplyFilter());
+                resetBtn.addActionListener(e -> onClearFilter());
+                prevPage.addActionListener(e -> showPage(currentPage - 1));
+                nextPage.addActionListener(e -> showPage(currentPage + 1));
+                row.add(applyBtn);
+                row.add(resetBtn);
+                row.add(Box.createHorizontalStrut(8));
+                row.add(prevPage);
+                row.add(pageLabel);
+                row.add(nextPage);
 
         return row;
     }
@@ -716,6 +728,7 @@ public class MainWindow extends JFrame {
         private void onStop() {
             engine.stop();
             updateCaptureButtons();
+            showPage(0);
         }
 
         private void onClear() {
@@ -728,7 +741,23 @@ public class MainWindow extends JFrame {
             tabbedPane.setTitleAt(2, "  Security  ");
             updateStats();
             updateCaptureButtons();
+            currentPage = 0;
+            showPage(0);
         }
+
+    private void showPage(int page) {
+        java.util.List<Packet> source = engine.getFilteredPackets();
+        int total = source.size();
+        int pages = Math.max(1, (total + PAGE_SIZE - 1) / PAGE_SIZE);
+        currentPage = Math.max(0, Math.min(page, pages - 1));
+        tableModel.clear();
+        int start = currentPage * PAGE_SIZE;
+        int end = Math.min(total, start + PAGE_SIZE);
+        for (int i = start; i < end; i++) tableModel.addPacket(source.get(i));
+        pageLabel.setText("Page " + (currentPage + 1) + "/" + pages + " • " + total + " packets");
+        prevPage.setEnabled(currentPage > 0);
+        nextPage.setEnabled(currentPage < pages - 1);
+    }
 
     private void onApplyFilter() {
         java.util.List<Filterable> filters = new ArrayList<>();
@@ -745,19 +774,17 @@ public class MainWindow extends JFrame {
                 return;
             }
         }
-        if (filters.isEmpty())        engine.clearFilter();
+        if (filters.isEmpty()) engine.clearFilter();
         else if (filters.size() == 1) engine.setFilter(filters.get(0));
-        else                          engine.setFilter(FilterFactory.combined(filters));
-        tableModel.clear();
-        engine.getFilteredPackets().forEach(tableModel::addPacket);
+        else engine.setFilter(FilterFactory.combined(filters));
+        showPage(0);
     }
 
     private void onClearFilter() {
         protocolFilter.setSelectedIndex(0);
         ipFilter.setText(""); portFilter.setText("");
         engine.clearFilter();
-        tableModel.clear();
-        engine.getFilteredPackets().forEach(tableModel::addPacket);
+        showPage(0);
     }
 
     private void onPacketSelected() {
