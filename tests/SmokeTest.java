@@ -7,6 +7,8 @@ import com.packetsniffer.model.TCPPacket;
 import com.packetsniffer.model.UDPPacket;
 import com.packetsniffer.security.ThreatAlert;
 import com.packetsniffer.security.ThreatDetector;
+import com.packetsniffer.model.DNSPacket;
+import com.packetsniffer.security.DetectorSettings;
 import com.packetsniffer.tools.CalibrationReport;
 
 import java.io.File;
@@ -18,6 +20,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.zip.ZipFile;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 /**
  * Dependency-free smoke test for the replay reader, detector, block/allow
@@ -77,6 +81,8 @@ public class SmokeTest {
         ThreatDetector webDetector = new Detector();
         for (Packet p : web) webDetector.analyse(p);
         check(webDetector.getAlertCount() == 0, "web/DNS sample has no alerts");
+        boolean dns = web.stream().anyMatch(p -> p instanceof DNSPacket dnsPacket && !dnsPacket.getQuery().isEmpty());
+        check(dns, "web/DNS sample contains a DNS packet with a query");
 
         check(noAlerts("samples/local-traffic.pcap"), "loopback/link-local/private sample has no false-positive alert");
         check(noAlerts("samples/dhcp-mdns.pcap"), "DHCP/mDNS sample has no alerts");
@@ -180,6 +186,8 @@ public class SmokeTest {
                         "case bundle contains the view export and checksums");
                 }
 
+        checkMalformedInputs();
+        checkDetectorSettingsRoundTrip();
         System.out.println("PASSED: " + passed + "  FAILED: " + failed);
         if (failed > 0) System.exit(1);
     }
@@ -202,6 +210,52 @@ public class SmokeTest {
 
     private static boolean noAlerts(String file) throws IOException {
         return alertsFor(file) == 0;
+    }
+
+    private static void checkMalformedInputs() throws IOException {
+        ByteBuffer bytes = ByteBuffer.allocate(24 + 16 + 10).order(ByteOrder.LITTLE_ENDIAN);
+        bytes.putInt(0xa1b2c3d4); bytes.putShort((short) 2); bytes.putShort((short) 4);
+        bytes.putInt(0); bytes.putInt(0); bytes.putInt(65535); bytes.putInt(1);
+        bytes.putInt(0); bytes.putInt(0); bytes.putInt(100); bytes.putInt(100);
+        bytes.put(new byte[10]);
+        Path pcap = Files.createTempFile("truncated-", ".pcap");
+        Files.write(pcap, bytes.array());
+        var pcapResult = PcapReader.readDetailed(pcap);
+        check(pcapResult.skipped() > 0, "truncated pcap is counted as skipped, not fatal");
+        Files.deleteIfExists(pcap);
+        ByteBuffer ng = ByteBuffer.allocate(28).order(ByteOrder.BIG_ENDIAN);
+        ng.putInt(0x0a0d0d0a); ng.putInt(28); ng.putInt(0x1a2b3c4d);
+        ng.putShort((short) 1); ng.putShort((short) 0); ng.putLong(-1L);
+        Path pcapng = Files.createTempFile("truncated-", ".pcapng");
+        Files.write(pcapng, ng.array());
+        var ngResult = PcapReader.readDetailed(pcapng);
+        check(ngResult.skipped() > 0, "pcapng without an interface is counted as skipped");
+        Files.deleteIfExists(pcapng);
+    }
+
+    private static void checkDetectorSettingsRoundTrip() throws IOException {
+        ThreatDetector detector = new Detector();
+        detector.setSynFloodThreshold(7);
+        detector.setUdpFloodThreshold(8);
+        detector.setIcmpFloodThreshold(9);
+        detector.setHttpFloodThreshold(11);
+        detector.setPortScanThreshold(12);
+        detector.setTimeWindowSeconds(37);
+        DetectorSettings settings = new DetectorSettings();
+        settings.copyFrom(detector);
+        Path file = Files.createTempFile("detector-settings-", ".properties");
+        settings.save(file);
+        DetectorSettings loaded = DetectorSettings.load(file);
+        check(loaded.getSynFloodThreshold() == 7, "persisted SYN threshold");
+        check(loaded.getUdpFloodThreshold() == 8, "persisted UDP threshold");
+        check(loaded.getIcmpFloodThreshold() == 9, "persisted ICMP threshold");
+        check(loaded.getHttpFloodThreshold() == 11, "persisted HTTP threshold");
+        check(loaded.getPortScanThreshold() == 12, "persisted port-scan threshold");
+        check(loaded.getTimeWindowSeconds() == 37, "persisted time window");
+        Files.writeString(file, "synFloodThreshold=not-a-number", StandardCharsets.UTF_8);
+        DetectorSettings fallback = DetectorSettings.load(file);
+        check(fallback.getSynFloodThreshold() == 20, "malformed threshold falls back to default");
+        Files.deleteIfExists(file);
     }
 
     private static final class Detector extends ThreatDetector {

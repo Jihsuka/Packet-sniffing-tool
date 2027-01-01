@@ -1,5 +1,6 @@
 package com.packetsniffer.capture;
 
+import com.packetsniffer.model.DNSPacket;
 import com.packetsniffer.model.HTTPPacket;
 import com.packetsniffer.model.ICMPPacket;
 import com.packetsniffer.model.Packet;
@@ -321,9 +322,97 @@ public final class PcapReader {
         if (udpLength > length) udpLength = length;
         int dataLength = udpLength - 8;
         byte[] raw = Arrays.copyOfRange(frame, offset - (length - udpLength), offset + length);
+        if (sourcePort == 53 || destinationPort == 53) {
+            DNSMessage dns = parseDns(raw, 8);
+            if (dns != null) {
+                return new DNSPacket(id, source, destination, length, raw,
+                    sourcePort, destinationPort, dataLength, timestamp,
+                    dns.response, dns.query, dns.answers);
+            }
+        }
         return new UDPPacket(id, source, destination, length, raw,
             sourcePort, destinationPort, dataLength, timestamp);
     }
+
+    private static DNSMessage parseDns(byte[] raw, int offset) {
+        if (offset < 0 || raw.length < offset + 12) return null;
+        int flags = ((raw[offset + 2] & 0xff) << 8) | (raw[offset + 3] & 0xff);
+        int questionCount = ((raw[offset + 4] & 0xff) << 8) | (raw[offset + 5] & 0xff);
+        int answerCount = ((raw[offset + 6] & 0xff) << 8) | (raw[offset + 7] & 0xff);
+        int cursor = offset + 12;
+        String query = "";
+        if (questionCount > 0) {
+            NameParts name = readName(raw, cursor, 0);
+            if (name == null) return null;
+            cursor = name.next;
+            if (cursor + 4 > raw.length) return null;
+            int qtype = ((raw[cursor] & 0xff) << 8) | (raw[cursor + 1] & 0xff);
+            int qclass = ((raw[cursor + 2] & 0xff) << 8) | (raw[cursor + 3] & 0xff);
+            query = name.name + (qtype == 1 ? " A" : qtype == 28 ? " AAAA" : qclass == 1 ? " IN" : "");
+            cursor += 4;
+        }
+        List<String> answers = new ArrayList<>();
+        for (int i = 0; i < answerCount; i++) {
+            NameParts answer = readName(raw, cursor, 0);
+            if (answer == null) return null;
+            cursor = answer.next;
+            if (cursor + 10 > raw.length) return null;
+            int type = ((raw[cursor] & 0xff) << 8) | (raw[cursor + 1] & 0xff);
+            int rdLength = ((raw[cursor + 8] & 0xff) << 8) | (raw[cursor + 9] & 0xff);
+            cursor += 10;
+            if (cursor + rdLength > raw.length) return null;
+            if (type == 1 && rdLength == 4) {
+                answers.add(raw[cursor] + "." + raw[cursor + 1] + "." + raw[cursor + 2] + "." + raw[cursor + 3]);
+            } else if (type == 28 && rdLength == 16) {
+                StringBuilder ipv6 = new StringBuilder();
+                for (int j = 0; j < 16; j += 2) {
+                    if (j > 0) ipv6.append(':');
+                    ipv6.append(String.format("%04x", ((raw[cursor + j] & 0xff) << 8) | (raw[cursor + j + 1] & 0xff)));
+                }
+                answers.add(ipv6.toString());
+            } else if (type == 5) {
+                NameParts target = readName(raw, cursor, 0);
+                if (target != null) answers.add(target.name);
+            }
+            cursor += rdLength;
+            if (answers.size() >= 10) break;
+        }
+        return new DNSMessage((flags & 0x8000) != 0, query, answers);
+    }
+
+    private static NameParts readName(byte[] data, int offset, int jumps) {
+        if (offset < 0 || offset >= data.length || jumps > 20) return null;
+        StringBuilder name = new StringBuilder();
+        int cursor = offset;
+        boolean jumped = false;
+        while (cursor < data.length) {
+            int labelLength = data[cursor] & 0xff;
+            if (labelLength == 0) {
+                cursor++;
+                if (jumped) return new NameParts(name.toString(), cursor);
+                break;
+            }
+            if ((labelLength & 0xc0) == 0xc0) {
+                if (cursor + 1 >= data.length) return null;
+                int pointer = ((labelLength & 0x3f) << 8) | (data[cursor + 1] & 0xff);
+                if (!jumped) {
+                    if (name.length() > 0) name.append('.');
+                    jumped = true;
+                }
+                cursor = pointer;
+                jumps++;
+                continue;
+            }
+            if (labelLength > 63 || cursor + labelLength >= data.length) return null;
+            if (name.length() > 0) name.append('.');
+            name.append(new String(data, cursor + 1, labelLength));
+            cursor += labelLength + 1;
+        }
+        return new NameParts(name.toString(), cursor);
+    }
+
+    private record DNSMessage(boolean response, String query, List<String> answers) {}
+    private record NameParts(String name, int next) {}
 
     private static Packet parseIcmp(byte[] frame, int offset, int length, int id,
                                    LocalDateTime timestamp, String source, String destination) {

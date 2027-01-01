@@ -22,6 +22,10 @@ implemented in this educational prototype.
   `LoadBenchmark` reports read throughput and heap delta for large captures.
 - **Calibration:** 11 labeled synthetic scenarios with `com.packetsniffer.tools.CalibrationReport`
   (3 TP / 0 FP / 0 FN on this checkout); the report is in `docs/calibration-report.txt`.
+- **Persistent thresholds:** saved to `~/.packet-sniffer-detector.properties` and reloaded at startup;
+  malformed/missing values fall back to defaults. The GUI saves on each threshold change.
+- **DNS decoding:** DNS UDP packets are `DNSPacket` instances and show query/response, query, and A/AAAA/CNAME
+  answers in the detail pane; they still count as UDP for flood rules.
 - **Packet detail panel** — click any packet to see full protocol-level breakdown
 - **Multi-criteria filtering** — filter by protocol, IP address, port number, or any combination
 - **Capture controls** — Start/Pause/Resume/Stop/Clear with adjustable replay speed (1–20 packets/sec)

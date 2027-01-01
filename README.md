@@ -80,8 +80,9 @@ java -cp out com.packetsniffer.Main
 ```
 
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
-  boundaries, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI, and
-    case-bundle contents. The current suite reports **48 checks, 0 failures**.
+  boundaries, DNS decoding, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI,
+  case-bundle contents, detector-settings persistence, and truncated-input handling. The current suite reports
+  **58 checks, 0 failures**.
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 
@@ -93,6 +94,11 @@ GitHub Actions runs the same compile/test/build steps on Windows.
 - **Deterministic samples:** fixed timestamps and generation script; replay results are stable.
 - **Rule detection with evidence:** per-protocol flood thresholds (SYN/UDP/ICMP/HTTP), a 10-port scan rule,
   5 s window, severity, packet count, destination, ports, and a sample packet in every alert.
+- **Persistent rules:** thresholds are saved to `~/.packet-sniffer-detector.properties` and reloaded on
+  startup; changing a threshold in the GUI saves it immediately. Missing or malformed values fall back to
+  the built-in defaults.
+- **DNS decoding:** DNS UDP messages become `DNSPacket` objects; the detail pane shows query/response,
+  the query, and up to 10 A/AAAA/CNAME answers. They still count as UDP for flood rules.
 - **Explicit response:** allowlist/ignore and block; block asks for confirmation and is not silent.
 - **Export:** packets and alerts to CSV/JSON via the File menu, or through the headless CLI.
 - **UI states:** loading, empty/no-results, blocked/allowed states, and correct Start/Pause/Stop/Clear labels.
@@ -113,6 +119,7 @@ capture/PcapReader.java          pcap/pcapng → Packet list
 capture/CaptureEngine.java       ingest/playback, listeners, counts
 security/ThreatDetector.java     thresholds, windows, alerts, allow/block
 security/ThreatAlert.java        alert + evidence payload
+security/DetectorSettings.java   threshold load/save
 model/*                          packet models and timestamps
 gui/MainWindow.java              Swing UI, file/export/actions
 gui/ExportUtil.java              CSV/JSON writers
@@ -153,6 +160,8 @@ These are results on the bundled synthetic samples, not a detection-rate benchma
 - No full dissector, packet reassembly, TLS decryption, SIEM export or AI/ML detection.
 - The detector is calibrated against these small synthetic samples; do not read it as a production false-positive
   rate.
+- DNS decoding handles the common A/AAAA/CNAME answer types in one datagram; it does not reassemble fragmented
+  DNS or parse every RR type.
 - Large-capture paging limits rendered rows, but the capture is still fully read into memory; load progress/cancel
   and streaming ingestion are not implemented.
 - Alert/block state is in memory and resets when the app restarts.

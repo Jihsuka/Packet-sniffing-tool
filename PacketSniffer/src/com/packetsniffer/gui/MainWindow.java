@@ -6,6 +6,7 @@ import com.packetsniffer.filter.FilterFactory;
 import com.packetsniffer.filter.Filterable;
 import com.packetsniffer.model.*;
 import com.packetsniffer.security.ThreatAlert;
+import com.packetsniffer.security.DetectorSettings;
 import com.packetsniffer.security.ThreatLevel;
 
 import javax.swing.*;
@@ -16,11 +17,14 @@ import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.io.File;
+import java.io.IOException;
 import java.util.*;
 
 public class MainWindow extends JFrame {
 
     private final CaptureEngine engine = new CaptureEngine();
+
+    private final DetectorSettings detectorSettings = DetectorSettings.loadOrDefault();
 
     private File currentCaptureFile;
     private int currentSkipped;
@@ -99,6 +103,7 @@ public class MainWindow extends JFrame {
         setSize(1280, 820);
         setMinimumSize(new Dimension(1050, 680));
         setLocationRelativeTo(null);
+        detectorSettings.applyTo(engine.getThreatDetector());
         buildUI();
                 setJMenuBar(buildMenuBar());
                 registerEngineListener();
@@ -431,6 +436,7 @@ public class MainWindow extends JFrame {
         p.setFont(new Font("SansSerif", Font.PLAIN, 11));
 
         var td = engine.getThreatDetector();
+        detectorSettings.applyTo(td);
         String[][] rows = {
             {"SYN Flood:", String.valueOf(td.getSynFloodThreshold())},
             {"UDP Flood:", String.valueOf(td.getUdpFloodThreshold())},
@@ -454,6 +460,12 @@ public class MainWindow extends JFrame {
                     case "HTTP Flood:" -> td.setHttpFloodThreshold(v);
                     case "Port Scan:"  -> td.setPortScanThreshold(v);
                     case "Window (s):" -> td.setTimeWindowSeconds(v);
+                }
+                detectorSettings.copyFrom(td);
+                try {
+                    detectorSettings.saveDefault();
+                } catch (IOException saveError) {
+                    System.err.println("Could not save detector thresholds: " + saveError.getMessage());
                 }
             });
             p.add(lbl); p.add(sp);
