@@ -409,8 +409,26 @@ public class MainWindow extends JFrame {
         for (int i = 0; i < aw.length; i++)
             alertTable.getColumnModel().getColumn(i).setPreferredWidth(aw[i]);
 
+        alertTable.getTableHeader().setVisible(false);
+        JPanel alertHeader = new JPanel(new GridLayout(1, 9, 0, 0));
+        alertHeader.setBackground(new Color(65, 65, 75));
+        alertHeader.setOpaque(true);
+        alertHeader.setPreferredSize(new Dimension(0, 28));
+        String[] alertLabels = {"Time", "Level", "Attack Type", "Source IP", "Destination", "Count", "Window", "Blocked?", "Evidence"};
+        for (int i = 0; i < alertLabels.length; i++) {
+            JLabel label = new JLabel(alertLabels[i], SwingConstants.CENTER);
+            label.setOpaque(true);
+            label.setBackground(new Color(65, 65, 75));
+            label.setForeground(Color.WHITE);
+            label.setFont(new Font("SansSerif", Font.BOLD, 12));
+            label.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+            alertHeader.add(label);
+        }
         JScrollPane alertScroll = new JScrollPane(alertTable);
         alertScroll.setBorder(titled("Threat Alerts"));
+        JPanel alertWrapper = new JPanel(new BorderLayout());
+        alertWrapper.add(alertHeader, BorderLayout.NORTH);
+        alertWrapper.add(alertScroll, BorderLayout.CENTER);
 
         blockedIPModel = new DefaultListModel<>();
         blockedIPList  = new JList<>(blockedIPModel);
@@ -422,7 +440,7 @@ public class MainWindow extends JFrame {
         blockedScroll.setBorder(titled("Blocked IPs"));
         blockedScroll.setPreferredSize(new Dimension(190, 0));
 
-        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, alertScroll, blockedScroll);
+        JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, alertWrapper, blockedScroll);
         split.setResizeWeight(0.80);
         split.setDividerSize(5);
         panel.add(split, BorderLayout.CENTER);

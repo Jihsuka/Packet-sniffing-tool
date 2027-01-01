@@ -2,6 +2,8 @@
 
 An educational, replay-only prototype. It does not capture live traffic; use the bundled samples or your own pcap/pcapng.
 
+Current screenshots: [`Security tab`](packet-sniffer.png) and [`Packets tab with paired attribution`](packet-sniffer-packets.png). A timed demo script is in [`demo-script.md`](demo-script.md).
+
 ## Build and smoke test
 
 ```bash

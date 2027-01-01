@@ -9,6 +9,10 @@ walkthrough is in [`docs/demo.md`](docs/demo.md).
 
 ![Packet Sniffer Security tab showing a SYN flood alert with evidence](docs/packet-sniffer.png)
 
+![Packet Sniffer Packets tab with paired process attribution](docs/packet-sniffer-packets.png)
+
+Current-build screenshots; the demo is replay-only. See [`docs/demo-script.md`](docs/demo-script.md) for a timed walkthrough and the limits to state aloud.
+
 ## The product story
 
 **Audience:** students, hobbyists and SOC trainees learning packet analysis.
