@@ -233,6 +233,25 @@ public class SmokeTest {
         ProcessAttributionEvent clientEvent = clientAck == null ? null : matcher.match(clientAck);
         check(clientEvent != null && clientEvent.process().equals("chrome.exe"), "attribution matches client connection");
         check(clientEvent != null && clientEvent.pid() == 4242, "attribution includes PID");
+        check(clientEvent != null && Boolean.FALSE.equals(clientEvent.vpn()), "attribution parses VPN flag false");
+        if (clientAck != null) {
+            ProcessAttributionEvent vpnEvent = new ProcessAttributionEvent(
+                clientAck.getTimestamp().minusSeconds(1),
+                clientAck.getTimestamp().plusSeconds(1),
+                4242,
+                "chrome.exe",
+                "",
+                "192.168.1.100",
+                40000,
+                "151.101.1.140",
+                80,
+                "TCP",
+                Boolean.TRUE
+            );
+            ProcessAttributionEvent vpnMatch = new AttributionMatcher(List.of(vpnEvent)).match(clientAck);
+            check(vpnMatch != null && Boolean.TRUE.equals(vpnMatch.vpn()), "VPN flag true parses through");
+            check(AttributionMatcher.describe(vpnMatch).contains("[VPN]"), "VPN is displayed on the row/detail");
+        }
         HTTPPacket response = httpPackets.stream().filter(p -> p instanceof HTTPPacket)
             .map(p -> (HTTPPacket) p).findFirst().orElse(null);
         ProcessAttributionEvent responseEvent = response == null ? null : matcher.match(response);
@@ -247,6 +266,11 @@ public class SmokeTest {
         try { AttributionParser.parse(bad); } catch (IOException expected) { rejected = true; }
         check(rejected, "malformed attribution line is rejected");
         Files.deleteIfExists(bad);
+        String sampleText = Files.readString(Path.of("samples/http-keepalive-attribution.tsv"), StandardCharsets.UTF_8);
+        Path withHeader = Files.createTempFile("attribution-header-", ".tsv");
+        Files.writeString(withHeader, "\uFEFFstart\tend\tpid\tprocess\timage\tlocalIp\tlocalPort\tremoteIp\tremotePort\tprotocol\tvpn\n" + sampleText, StandardCharsets.UTF_8);
+        check(AttributionParser.parse(withHeader).size() == 6, "sampler BOM/header is ignored");
+        Files.deleteIfExists(withHeader);
     }
 
     private static void checkApplicationInfo() throws IOException {

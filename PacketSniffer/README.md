@@ -30,8 +30,12 @@ implemented in this educational prototype.
   showing process/image, remote app, local app, and packet type. Ports/HTTP Host/DNS query drive the remote app; pcap replay
   has no process/PID, so local app is marked unknown.
 - **Paired attribution:** **File → Load Attribution Events...** reads a TSV connection log and joins packets to PID/process/image
-  by endpoint pair and time (either direction). A synthetic `http-keepalive-attribution.tsv` demo is included; without a log,
-  process attribution is explicitly unknown.
+  by endpoint pair and time (either direction). The optional 11th `vpn` column (`true`/`false`/`1`/`0`) makes the detail show
+  `host is using VPN`, or `unknown (no capture metadata)` when omitted. A synthetic `http-keepalive-attribution.tsv` demo
+  is included; without a log, process attribution is explicitly unknown.
+- **Windows sampler:** `tools/WindowsAttributionSampler.ps1` samples TCP socket/process state and writes the same TSV plus
+  metadata; it is TCP-only because UDP endpoint tables do not expose remote endpoints, and it is not ETW/EDR or a packet capture.
+  VPN flags use route/interface matching, not a tunnel guarantee.
 - **Packet detail panel** — click any packet to see full protocol-level breakdown
 - **Multi-criteria filtering** — filter by protocol, IP address, port number, or any combination
 - **Capture controls** — Start/Pause/Resume/Stop/Clear with adjustable replay speed (1–20 packets/sec)

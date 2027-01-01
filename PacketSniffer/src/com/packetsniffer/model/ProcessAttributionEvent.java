@@ -17,7 +17,8 @@ public record ProcessAttributionEvent(
     int localPort,
     String remoteIp,
     int remotePort,
-    String protocol
+    String protocol,
+    Boolean vpn
 ) {
     public ProcessAttributionEvent {
         if (start == null || end == null) throw new IllegalArgumentException("start/end are required");
@@ -26,5 +27,6 @@ public record ProcessAttributionEvent(
         if (localIp == null || remoteIp == null) throw new IllegalArgumentException("IPs are required");
         if (localPort < 0 || remotePort < 0) throw new IllegalArgumentException("ports must be non-negative");
         protocol = protocol == null || protocol.isBlank() ? "TCP" : protocol.toUpperCase();
+        vpn = vpn == null ? null : vpn;
     }
 }

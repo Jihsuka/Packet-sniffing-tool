@@ -9,7 +9,7 @@ An educational, replay-only prototype. It does not capture live traffic; use the
 ./scripts/test.sh
 ```
 
-Current suite: 75 checks, 0 failures. Build: `Build OK: out/`.
+Current suite: 79 checks, 0 failures. Build: `Build OK: out/`.
 
 ## Run the GUI
 
@@ -24,7 +24,26 @@ uses ports/HTTP Host/DNS query; pcap replay has no process/PID, so local app is 
 
 To try process attribution, load `samples/http-keepalive.pcap`, replay it, then choose **File → Load Attribution Events...**
 and select `samples/http-keepalive-attribution.tsv`. The table/detail should show `chrome.exe (PID 4242)` for the matched
-client/server packets. The log is synthetic; it demonstrates the correlation format, not real OS telemetry.
+client/server packets. The log is synthetic; it demonstrates the correlation format, not real OS telemetry. The optional 11th
+`vpn` column accepts `true`/`false` or `1`/`0`; when true, the row/detail shows `host is using VPN`, and
+when omitted it shows `unknown (no capture metadata)`.
+
+### Windows socket-table sampler
+
+On Windows, `tools/WindowsAttributionSampler.ps1` samples `Get-NetTCPConnection` plus process paths, writes
+an 11-column TSV, and records VPN adapter/route metadata:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools/WindowsAttributionSampler.ps1 `
+  -OutputDirectory attribution-run -IntervalSeconds 1
+```
+
+Run it while you capture/play traffic, then stop it; on exit it flushes open connections. Load the latest
+`attribution-*.tsv` with **File → Load Attribution Events...**. `--Once` emits only the current TCP snapshot
+and is useful for a smoke test, not history. This is TCP-only: `Get-NetUDPEndpoint` does not expose remote
+endpoints, so UDP attribution still needs ETW/EDR/manual mapping. VPN flags come from route/interface-name
+matching; that is evidence, but not a tunnel guarantee. The sampler is not a packet capture and does not
+replace live capture. An old pcap with no matching log/metadata remains process-`unknown`.
 
 ## Expected bundled scenarios
 
@@ -73,7 +92,9 @@ includes `jpackage`; it was not available in this environment, so that path is d
 
 ## Honest limits
 
-- No live capture; replay is the demo path.
+- No live capture in the app; replay is the demo path. The Windows sampler is telemetry, not a capture.
+- The Windows sampler is TCP-only and polls the socket table; short flows, PID reuse, proxy/VPN paths, and
+  containers can weaken attribution. UDP needs ETW/EDR/manual mapping. VPN matching is adapter/route-based.
 - Thresholds persist in `~/.packet-sniffer-detector.properties`; alert/block state is memory-only.
 - DNS handles common A/AAAA/CNAME answers in one datagram; no fragmentation/RR-type coverage.
 - Large captures are fully buffered; paging limits rendered rows, not memory, and load progress/cancel is not implemented.

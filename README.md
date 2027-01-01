@@ -92,7 +92,7 @@ bash scripts/package.sh
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
   boundaries, DNS decoding, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI,
   case-bundle contents, detector-settings persistence, truncated-input handling, application/packet-type
-  classification, and paired process-attribution matching. The current suite reports **75 checks, 0 failures**.
+  classification, and paired process-attribution matching. The current suite reports **79 checks, 0 failures**.
 - `scripts/package.sh` / `scripts/package.ps1` build `PacketSniffer.jar`; `java -jar PacketSniffer.jar --help`
   works. The jpackage app-image route is documented but not run here (no `jpackage` in this environment).
 
@@ -116,10 +116,16 @@ GitHub Actions runs the same compile/test/build steps on Windows.
   ports drive the remote app; unknown ports are not guessed. Pcap replay has no process/PID metadata, so
   local app is explicitly marked unknown rather than fabricated.
 - **Paired process attribution:** **File → Load Attribution Events...** loads a TSV connection log with
-  start/end, PID, process/image, local/remote endpoints, and protocol. The matcher joins packets to events
-  by endpoint pair and time (either direction) and shows the owning process/PID/image. A synthetic
-  `samples/http-keepalive-attribution.tsv` demo is included; without a matching log, process attribution
-  is explicitly `unknown`.
+  start/end, PID, process/image, local/remote endpoints, protocol, and an optional VPN flag. The matcher
+  joins packets to events by endpoint pair and time (either direction) and shows the owning process/PID/image.
+  A synthetic `samples/http-keepalive-attribution.tsv` demo is included; without a matching log, process
+  attribution is explicitly `unknown`.
+- **Windows socket-table sampler:** `tools/WindowsAttributionSampler.ps1` samples `Get-NetTCPConnection`
+  plus process paths, writes the 11-column TSV, and records VPN adapter/route metadata. It is TCP-only
+  (`Get-NetUDPEndpoint` does not expose remote endpoints), so UDP needs ETW/EDR/manual mapping. Per-flow VPN
+  is shown as `host is using VPN` when the route/interface matches a VPN adapter; otherwise it is `no` or
+  `unknown`, never inferred from a destination port. Run it while capturing/playing; an old pcap with no
+  matching log still cannot be attributed. Polling can miss short-lived flows and does not replace ETW/EDR.
 - **Explicit response:** allowlist/ignore and block; block asks for confirmation and is not silent.
 - **Export:** packets and alerts to CSV/JSON via the File menu, or through the headless CLI.
 - **UI states:** loading, empty/no-results, blocked/allowed states, and correct Start/Pause/Stop/Clear labels.
@@ -145,6 +151,7 @@ model/ApplicationInfo.java       app/packet-type classification
 model/ProcessAttributionEvent.java connection/process telemetry record
 model/AttributionParser.java      TSV attribution log reader
 model/AttributionMatcher.java     endpoint/time packet-to-process join
+tools/WindowsAttributionSampler.ps1  TCP socket/process sampler + VPN route metadata
 model/*                          packet models and timestamps
 gui/MainWindow.java              Swing UI, file/export/actions
 gui/ExportUtil.java              CSV/JSON writers
@@ -173,7 +180,7 @@ and parsing are independent of Swing, so the smoke test can exercise them headle
 - `http-keepalive.pcap`: 12 packets, 0 alerts.
 - `edge.pcap`: 1 decoded IPv4 packet + 1 skipped ARP frame (skipped count visible).
 - Calibration: 3 TP / 0 FP / 0 FN on the labeled synthetic corpus (`docs/calibration-report.txt`).
-- Smoke test: 48 passed, 0 failed, including block/allow, exports, CLI, and case-bundle checks.
+- Smoke test: 79 passed, 0 failed, including block/allow, exports, CLI, case-bundle, and attribution checks.
 
 These are results on the bundled synthetic samples, not a detection-rate benchmark on real traffic.
 
@@ -188,9 +195,13 @@ These are results on the bundled synthetic samples, not a detection-rate benchma
 - DNS decoding handles the common A/AAAA/CNAME answer types in one datagram; it does not reassemble fragmented
   DNS or parse every RR type.
 - Pcap/pcapng replay contains no OS process/PID data. The app is inferred from ports/HTTP Host/DNS query; the
-  local sending application is shown as unknown unless a matching attribution log is loaded. The current
-  implementation does not include a Windows socket-table/ETW sampler yet, and an old pcap without paired
-  telemetry cannot be attributed.
+  local sending application is shown as unknown unless a matching attribution log is loaded. The included
+  Windows sampler is a TCP socket-table/process poller (not ETW/EDR, and not a packet capture); an old pcap
+  without a paired log/metadata window cannot be attributed. UDP attribution is not supported by the sampler
+  because `Get-NetUDPEndpoint` does not expose remote endpoints.
+- The sampler polls the socket table, can miss very short flows, needs a documented clock/time basis, and is
+  weaker with PID reuse, proxy/VPN paths, and containers. It is not an EDR and should not drive automatic
+  blocking. VPN detection uses adapter/route-name heuristics; it is not a guarantee of tunnel mode.
 - Large-capture paging limits rendered rows, but the capture is still fully read into memory; load progress/cancel
   and streaming ingestion are not implemented.
 - Alert/block state is in memory and resets when the app restarts.

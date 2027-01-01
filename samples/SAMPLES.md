@@ -20,7 +20,11 @@ All samples are synthetic and deterministic; no live traffic or real personal da
 
 `http-keepalive-attribution.tsv` is a synthetic process/connection correlation demo, not a capture: load it with
 `http-keepalive.pcap` via **File → Load Attribution Events...**. It shows how start/end, PID, process/image, endpoints,
-and protocol are joined to packets. It is not real OS telemetry.
+protocol, and an optional 11th `vpn` field are joined to packets. It is not real OS telemetry.
+
+For a real TCP sample, run `tools/WindowsAttributionSampler.ps1 -OutputDirectory attribution-run -IntervalSeconds 1`
+while capturing/playing, then load the newest `attribution-*.tsv`. The sampler is TCP-only (UDP endpoint tables lack remote
+endpoints), is not a packet capture, and reports VPN from route/interface matching.
 
 Start time is `2026-01-15 10:00:00` local time; the host is `192.168.1.100`; the attacker is `10.0.0.50`
 (SYN flood) or `10.0.0.77` (port scan). Generate/regenerate with:

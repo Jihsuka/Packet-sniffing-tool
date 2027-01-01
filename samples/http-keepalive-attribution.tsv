@@ -1,8 +1,8 @@
 # Synthetic attribution demo for http-keepalive.pcap.
 # start	end	pid	process	image	localIp	localPort	remoteIp	remotePort	protocol
-2026-01-15T10:00:00.000	2026-01-15T10:00:00.170	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40000	151.101.1.140	80	TCP
-2026-01-15T10:00:00.100	2026-01-15T10:00:00.270	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40001	151.101.1.140	80	TCP
-2026-01-15T10:00:00.200	2026-01-15T10:00:00.370	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40002	151.101.1.140	80	TCP
-2026-01-15T10:00:00.300	2026-01-15T10:00:00.470	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40003	151.101.1.140	80	TCP
-2026-01-15T10:00:00.400	2026-01-15T10:00:00.570	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40004	151.101.1.140	80	TCP
-2026-01-15T10:00:00.500	2026-01-15T10:00:00.670	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40005	151.101.1.140	80	TCP
+2026-01-15T10:00:00.000	2026-01-15T10:00:00.170	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40000	151.101.1.140	80	TCP	false
+2026-01-15T10:00:00.100	2026-01-15T10:00:00.270	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40001	151.101.1.140	80	TCP	false
+2026-01-15T10:00:00.200	2026-01-15T10:00:00.370	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40002	151.101.1.140	80	TCP	false
+2026-01-15T10:00:00.300	2026-01-15T10:00:00.470	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40003	151.101.1.140	80	TCP	false
+2026-01-15T10:00:00.400	2026-01-15T10:00:00.570	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40004	151.101.1.140	80	TCP	false
+2026-01-15T10:00:00.500	2026-01-15T10:00:00.670	4242	chrome.exe	C:\Program Files\Google\Chrome\Application\chrome.exe	192.168.1.100	40005	151.101.1.140	80	TCP	false

@@ -50,7 +50,8 @@ public final class AttributionMatcher {
     public static String describe(ProcessAttributionEvent event) {
         if (event == null) return "unknown (no matching attribution event)";
         String image = event.image() == null || event.image().isBlank() ? "" : " (" + event.image() + ")";
-        return event.process() + " (PID " + event.pid() + ")" + image;
+        String vpn = Boolean.TRUE.equals(event.vpn()) ? " [VPN]" : "";
+        return event.process() + " (PID " + event.pid() + ")" + image + vpn;
     }
 
     private static String protocolFor(Packet packet) {

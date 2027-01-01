@@ -839,9 +839,15 @@ public class MainWindow extends JFrame {
                 : attribute.process() + " (PID " + attribute.pid() + ")";
             String image = attribute == null || attribute.image() == null || attribute.image().isBlank()
                 ? "(none recorded)" : attribute.image();
+            String vpn = attribute == null
+                ? "unknown (no attribution log)"
+                : attribute.vpn() == null
+                    ? "unknown (no capture metadata)"
+                    : attribute.vpn() ? "host is using VPN" : "no (per attribution log)";
             detailArea.setText("Process     : " + process
                 + "\nImage       : " + image
                 + "\nAttribution : " + (attribute == null ? "none" : "attribution log")
+                + "\nVPN / tunnel: " + vpn
                 + "\nRemote app  : " + info.remoteApp()
                 + "\nLocal app   : " + info.localApp()
                 + "\nPacket type : " + info.packetType()
