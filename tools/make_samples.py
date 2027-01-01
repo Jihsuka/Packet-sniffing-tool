@@ -294,6 +294,56 @@ def web_dns():
     write_pcap("web-dns.pcap", packets)
 
 
+def heldout_evaluation():
+    """Separate synthetic fixtures for a held-out boundary check."""
+    eval_dir = os.path.join(OUT, "eval")
+    os.makedirs(eval_dir, exist_ok=True)
+
+    def attack(name, count, ports=None, kind="syn"):
+        packets = []
+        base = START
+        for i in range(count):
+            if kind == "syn":
+                packets.append((base + timedelta(milliseconds=8 * i),
+                    ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                        ip("10.0.0.50", LOCAL, 6, tcp(40000 + i, 80, 0x02)))))
+            elif kind == "scan":
+                packets.append((base + timedelta(milliseconds=60 * i),
+                    ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                        ip("10.0.0.77", LOCAL, 6, tcp(55000 + i, 20 + i, 0x02)))))
+            else:
+                packets.append((base + timedelta(milliseconds=100 * i),
+                    ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                        ip("10.0.0.50", LOCAL, 17,
+                           udp(50000 + i, 53000, b"U" * 32)))))
+        write_pcap(os.path.join("eval", name), packets)
+
+    attack("syn-19.pcap", 19, kind="syn")
+    attack("syn-21.pcap", 21, kind="syn")
+    attack("scan-9.pcap", 9, kind="scan")
+    attack("scan-11.pcap", 11, kind="scan")
+    attack("udp-29.pcap", 29, kind="udp")
+    attack("udp-31.pcap", 31, kind="udp")
+
+    packets = []
+    base = START
+    for i in range(20):
+        packets.append((base + timedelta(milliseconds=100 * i),
+            ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                ip(LOCAL, "151.101.1.140", 6,
+                   http_request("example.com", "/", 40000 + i)))))
+        packets.append((base + timedelta(milliseconds=100 * i + 20),
+            ether(REMOTE_MAC, LOCAL_MAC, 0x0800,
+                ip("151.101.1.140", LOCAL, 6,
+                   http_response("example.com", 40000 + i)))))
+    for i in range(10):
+        packets.append((base + timedelta(milliseconds=2000 + 80 * i),
+            ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                ip(LOCAL, "8.8.8.8", 17,
+                   udp(53000 + i, 53, b"\x00\x00\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01")))))
+    write_pcap(os.path.join("eval", "normal.pcap"), packets)
+
+
 if __name__ == "__main__":
     normal()
     syn_flood()
@@ -307,3 +357,4 @@ if __name__ == "__main__":
     udp_flood()
     ipv6()
     edge()
+    heldout_evaluation()

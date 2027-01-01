@@ -525,6 +525,9 @@ public class MainWindow extends JFrame {
         sample.setAccelerator(javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_S, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         sample.addActionListener(e -> loadSelectedSample());
 
+        JMenuItem guided = new JMenuItem("Guided Demo...");
+        guided.addActionListener(e -> showGuidedDemo());
+
         JMenuItem exportPacketsCsv = new JMenuItem("Export Packets CSV...");
         exportPacketsCsv.addActionListener(e -> exportPackets(false));
         JMenuItem exportPacketsJson = new JMenuItem("Export Packets JSON...");
@@ -612,6 +615,91 @@ public class MainWindow extends JFrame {
             return;
         }
         loadCaptureFile(file);
+    }
+
+    private void showGuidedDemo() {
+        JDialog dialog = new JDialog(this, "Guided Demo", false);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        JPanel panel = new JPanel(new BorderLayout(0, 12));
+        panel.setBorder(BorderFactory.createEmptyBorder(16, 16, 16, 16));
+
+        JTextArea instructions = new JTextArea(
+            "This replay-only demo loads a bundled sample, starts playback, and points you at the evidence.\n"
+            + "\n"
+            + "1. Choose a scenario below.\n"
+            + "2. Wait for the replay to finish (20 pkt/s).\n"
+            + "3. Attack scenarios open on Security; normal traffic opens on Packets.\n"
+            + "4. Read the alert evidence or click a row, then export a case bundle.\n"
+            + "5. The attribution example loads http-keepalive plus a synthetic paired log.\n"
+            + "\n"
+            + "This is not live capture, TLS decryption, or an IDS. The samples are synthetic.\n"
+            + "The Windows sampler is TCP-only; it is not ETW/EDR or a packet capture.");
+        instructions.setEditable(false);
+        instructions.setLineWrap(true);
+        instructions.setWrapStyleWord(true);
+        instructions.setFont(new Font("SansSerif", Font.PLAIN, 14));
+        instructions.setMargin(new Insets(0, 0, 0, 0));
+
+        JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        JButton syn = new JButton("SYN flood");
+        JButton scan = new JButton("Port scan");
+        JButton normal = new JButton("Normal traffic");
+        JButton attribution = new JButton("Attribution example");
+        JButton close = new JButton("Close");
+
+        java.util.function.BiConsumer<String, Boolean> loadAndPlay = (capture, security) -> {
+            dialog.dispose();
+            loadCaptureFile(new File("samples", capture));
+            rateSpinner.setValue(20);
+            engine.setCaptureRate(20);
+            onStart();
+            tabbedPane.setSelectedIndex(security ? 2 : 0);
+            setStatus("  Guided demo: " + capture + " — wait for replay to finish",
+                new Color(80, 160, 220));
+            new javax.swing.Timer(2500, ev -> {
+                if (!packetTable.isShowing()) return;
+                int row = packetTable.getRowCount() - 1;
+                if (row >= 0) {
+                    packetTable.setRowSelectionInterval(row, row);
+                    onPacketSelected();
+                }
+            }).start();
+        };
+
+        syn.addActionListener(e -> loadAndPlay.accept("syn-flood.pcap", true));
+        scan.addActionListener(e -> loadAndPlay.accept("port-scan.pcap", true));
+        normal.addActionListener(e -> loadAndPlay.accept("normal.pcap", false));
+        attribution.addActionListener(e -> {
+            dialog.dispose();
+            loadCaptureFile(new File("samples/http-keepalive.pcap"));
+            loadAttributionFile(new File("samples/http-keepalive-attribution.tsv"));
+            rateSpinner.setValue(20);
+            engine.setCaptureRate(20);
+            onStart();
+            tabbedPane.setSelectedIndex(0);
+            setStatus("  Guided demo: attribution example — click a row or wait for the first row",
+                new Color(80, 160, 220));
+            new javax.swing.Timer(3000, ev -> {
+                if (!packetTable.isShowing()) return;
+                if (packetTable.getRowCount() > 0) {
+                    packetTable.setRowSelectionInterval(0, 0);
+                    onPacketSelected();
+                }
+            }).start();
+        });
+        close.addActionListener(e -> dialog.dispose());
+
+        buttons.add(syn);
+        buttons.add(scan);
+        buttons.add(normal);
+        buttons.add(attribution);
+        buttons.add(close);
+        panel.add(instructions, BorderLayout.CENTER);
+        panel.add(buttons, BorderLayout.SOUTH);
+        dialog.setContentPane(panel);
+        dialog.pack();
+        dialog.setLocationRelativeTo(this);
+        dialog.setVisible(true);
     }
 
     private void loadCaptureFile(File file) {

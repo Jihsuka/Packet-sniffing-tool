@@ -18,6 +18,14 @@ All samples are synthetic and deterministic; no live traffic or real personal da
 | `ipv6.pcap` | 6 | IPv6 TCP handshake/HTTP/UDP DNS | 0 alerts, 0 skipped |
 | `edge.pcap` | 2 | 1 IPv4 TCP packet + 1 ARP frame | 1 decoded, 1 skipped |
 
+| `eval/normal.pcap` | 50 | Held-out benign HTTP/DNS control | 0 alerts |
+| `eval/syn-19.pcap` | 19 | Held-out SYN count just below 20 | 0 alerts |
+| `eval/syn-21.pcap` | 21 | Held-out SYN count at/above 20 | 1 SYN flood |
+| `eval/scan-9.pcap` | 9 | Held-out ports just below 10 | 0 alerts |
+| `eval/scan-11.pcap` | 11 | Held-out ports at/above 10 | 1 port scan |
+| `eval/udp-29.pcap` | 29 | Held-out UDP count just below 30 | 0 alerts |
+| `eval/udp-31.pcap` | 31 | Held-out UDP count at/above 30 | 1 UDP flood |
+
 `http-keepalive-attribution.tsv` is a synthetic process/connection correlation demo, not a capture: load it with
 `http-keepalive.pcap` via **File → Load Attribution Events...**. It shows how start/end, PID, process/image, endpoints,
 protocol, and an optional 11th `vpn` field are joined to packets. It is not real OS telemetry.
@@ -33,5 +41,5 @@ Start time is `2026-01-15 10:00:00` local time; the host is `192.168.1.100`; the
 python3 tools/make_samples.py
 ```
 
-`make_samples.py` writes the pcap files, `syn-flood.pcapng`, `ipv6.pcap` and `edge.pcap`. The tool requires Java 17+; no Python
+`make_samples.py` writes the pcap files, `syn-flood.pcapng`, `ipv6.pcap`, `edge.pcap`, and the `eval/` held-out boundary fixtures. The tool requires Java 17+; no Python
 dependencies are needed at runtime. IPv6 TCP/UDP are decoded; ICMPv6 is not.

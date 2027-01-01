@@ -2,7 +2,7 @@
 
 An educational, replay-only prototype. It does not capture live traffic; use the bundled samples or your own pcap/pcapng.
 
-Current screenshots: [`Security tab`](packet-sniffer.png) and [`Packets tab with paired attribution`](packet-sniffer-packets.png). A timed demo script is in [`demo-script.md`](demo-script.md).
+Current screenshots: [`Security tab`](packet-sniffer.png), [`Packets tab with paired attribution`](packet-sniffer-packets.png), and the [`Guided Demo dialog`](packet-sniffer-guided.png). A timed demo script is in [`demo-script.md`](demo-script.md). The held-out boundary report is [`held-out-evaluation.txt`](held-out-evaluation.txt) (3 TP / 0 FP / 0 FN on 7 separate synthetic fixtures; not a real-traffic benchmark).
 
 ## Build and smoke test
 
@@ -11,7 +11,7 @@ Current screenshots: [`Security tab`](packet-sniffer.png) and [`Packets tab with
 ./scripts/test.sh
 ```
 
-Current suite: 79 checks, 0 failures. Build: `Build OK: out/`.
+Current suite: 80 checks, 0 failures. Build: `Build OK: out/`. Use **File → Guided Demo...** for the one-click scenario flow; it is replay-only and synthetic.
 
 ## Run the GUI
 

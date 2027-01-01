@@ -15,6 +15,8 @@ import com.packetsniffer.model.HTTPPacket;
 import com.packetsniffer.model.DNSPacket;
 import com.packetsniffer.security.DetectorSettings;
 import com.packetsniffer.tools.CalibrationReport;
+import com.packetsniffer.tools.HeldOutEvaluation;
+
 
 import java.io.File;
 import java.io.IOException;
@@ -98,6 +100,10 @@ public class SmokeTest {
         String calibration = CalibrationReport.buildReport();
         check(calibration.contains("TP: 3") && calibration.contains("FP: 0") && calibration.contains("FN: 0"),
             "calibration report has 3 TP / 0 FP / 0 FN");
+
+        String heldOut = HeldOutEvaluation.buildReport();
+        check(heldOut.contains("TP: 3") && heldOut.contains("FP: 0") && heldOut.contains("FN: 0"),
+            "held-out report has 3 TP / 0 FP / 0 FN");
 
         List<Packet> pcapng = PcapReader.read(Path.of("samples/syn-flood.pcapng"));
         check(pcapng.size() == syn.size(), "pcapng replay reads the same packet count");

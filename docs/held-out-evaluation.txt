@@ -1,0 +1,13 @@
+Held-out evaluation (separate synthetic fixtures)
+=================================================
+scenario,packets,alerts,first_alert,result
+samples/eval/normal.pcap,50,0,NONE,ok
+samples/eval/syn-19.pcap,19,0,NONE,ok
+samples/eval/scan-9.pcap,9,0,NONE,ok
+samples/eval/udp-29.pcap,29,0,NONE,ok
+samples/eval/syn-21.pcap,21,1,SYN_FLOOD,TP
+samples/eval/scan-11.pcap,11,1,PORT_SCAN,TP
+samples/eval/udp-31.pcap,31,1,UDP_FLOOD,TP
+
+TP: 3  FP: 0  FN: 0
+Note: synthetic fixtures with new boundary cases; not independent real-world traffic and not a production false-positive rate.

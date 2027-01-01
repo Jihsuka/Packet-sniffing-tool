@@ -11,6 +11,8 @@ walkthrough is in [`docs/demo.md`](docs/demo.md).
 
 ![Packet Sniffer Packets tab with paired process attribution](docs/packet-sniffer-packets.png)
 
+![Packet Sniffer Guided Demo dialog](docs/packet-sniffer-guided.png)
+
 Current-build screenshots; the demo is replay-only. See [`docs/demo-script.md`](docs/demo-script.md) for a timed walkthrough and the limits to state aloud.
 
 ## The product story
@@ -78,6 +80,7 @@ java -cp out com.packetsniffer.cli.ReplayCli \
 
 # labeled calibration report
 java -cp out com.packetsniffer.tools.CalibrationReport
+java -cp out com.packetsniffer.tools.HeldOutEvaluation
 ```
 
 On Windows PowerShell:
@@ -96,9 +99,11 @@ bash scripts/package.sh
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
   boundaries, DNS decoding, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI,
   case-bundle contents, detector-settings persistence, truncated-input handling, application/packet-type
-  classification, and paired process-attribution matching. The current suite reports **79 checks, 0 failures**.
+  classification, paired process-attribution matching, and the separate held-out boundary fixtures. The current suite reports **80 checks, 0 failures**.
 - `scripts/package.sh` / `scripts/package.ps1` build `PacketSniffer.jar`; `java -jar PacketSniffer.jar --help`
   works. The jpackage app-image route is documented but not run here (no `jpackage` in this environment).
+- `scripts/test-gui.sh` / `scripts/test-gui.ps1` run the guided-demo GUI smoke (SYN alert/30 packets,
+  attribution `chrome.exe (PID 4242)`). It needs a desktop session; it is not part of the headless `test.sh`/CI.
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 
@@ -162,6 +167,7 @@ gui/ExportUtil.java              CSV/JSON writers
 gui/CaseBundle.java              ZIP evidence bundle + SHA-256
 cli/ReplayCli.java               headless replay/export
 tools/CalibrationReport.java      labeled TP/FP/FN report
+tools/HeldOutEvaluation.java      separate synthetic boundary fixtures
 tools/LoadBenchmark.java         capture-read timing/heap benchmark
 ```
 
@@ -183,8 +189,9 @@ and parsing are independent of Swing, so the smoke test can exercise them headle
 - `udp-video.pcap`: 8 packets, 0 alerts.
 - `http-keepalive.pcap`: 12 packets, 0 alerts.
 - `edge.pcap`: 1 decoded IPv4 packet + 1 skipped ARP frame (skipped count visible).
-- Calibration: 3 TP / 0 FP / 0 FN on the labeled synthetic corpus (`docs/calibration-report.txt`).
-- Smoke test: 79 passed, 0 failed, including block/allow, exports, CLI, case-bundle, and attribution checks.
+- Calibration: 3 TP / 0 FP / 0 FN on the 11-scenario labeled synthetic corpus (`docs/calibration-report.txt`).
+- Held-out boundary check: 3 TP / 0 FP / 0 FN on 7 separate fixtures (19/21 SYN, 9/11 scan ports, 29/31 UDP, plus a benign 50-packet capture), including below-threshold negatives (`docs/held-out-evaluation.txt`).
+- Smoke test: 80 passed, 0 failed, including block/allow, exports, CLI, case-bundle, attribution, and held-out checks.
 
 These are results on the bundled synthetic samples, not a detection-rate benchmark on real traffic.
 
