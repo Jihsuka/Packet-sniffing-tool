@@ -4,7 +4,8 @@ A small, reproducible network-traffic inspection tool for learning how captures 
 load a `pcap`/`pcapng`, inspect packets, filter what matters, see why something was flagged, and export the evidence.
 
 This is an **educational prototype**, not a production IDS. It handles TCP/UDP/ICMP/HTTP and three attack
-scenarios; it does not do live sniffing, full protocol decoding, SIEM integration or AI detection.
+scenarios; it does not do live sniffing, full protocol decoding, SIEM integration or AI detection. The full
+walkthrough is in [`docs/demo.md`](docs/demo.md).
 
 ![Packet Sniffer Security tab showing a SYN flood alert with evidence](docs/packet-sniffer.png)
 
@@ -63,6 +64,10 @@ Requirements: Java 17+ and `javac`/`java`. There are no third-party dependencies
 # run
 java -cp out com.packetsniffer.Main
 
+# build a runnable jar and check its help
+bash scripts/package.sh
+java -jar PacketSniffer.jar --help
+
 # headless replay (same detector/export path, no Swing)
 java -cp out com.packetsniffer.cli.ReplayCli \
   --capture samples/syn-flood.pcap --out cli-out --bundle cli-out/case.zip
@@ -77,12 +82,19 @@ On Windows PowerShell:
 pwsh -File scripts/build.ps1
 pwsh -File scripts/test.ps1
 java -cp out com.packetsniffer.Main
+bash scripts/package.sh
+
+# jpackage app-image (requires a JDK that ships jpackage; not run in this environment)
+# jpackage --type app-image --name PacketSniffer --input PacketSniffer/bin \
+#   --main-jar PacketSniffer.jar --main-class com.packetsniffer.Main --dest dist
 ```
 
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
   boundaries, DNS decoding, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI,
   case-bundle contents, detector-settings persistence, and truncated-input handling. The current suite reports
   **58 checks, 0 failures**.
+- `scripts/package.sh` / `scripts/package.ps1` build `PacketSniffer.jar`; `java -jar PacketSniffer.jar --help`
+  works. The jpackage app-image route is documented but not run here (no `jpackage` in this environment).
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 

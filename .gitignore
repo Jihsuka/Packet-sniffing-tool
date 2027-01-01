@@ -4,3 +4,4 @@ build-test/
 *.log
 .DS_Store
 Thumbs.db
+PacketSniffer.jar
