@@ -1,0 +1,6 @@
+out/
+build-test/
+*.class
+*.log
+.DS_Store
+Thumbs.db

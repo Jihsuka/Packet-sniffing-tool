@@ -38,34 +38,79 @@ public class ThreatAlert {
         DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
 
     private final AttackType attackType;
-    private final ThreatLevel level;
-    private final String sourceIP;
-    private final String details;
-    private final LocalDateTime detectedAt;
-    private final Packet triggeringPacket;
-    private boolean blocked;
+        private final ThreatLevel level;
+        private final String sourceIP;
+        private final String details;
+        private final LocalDateTime detectedAt;
+        private final Packet triggeringPacket;
+        private final int packetCount;
+        private final int windowSeconds;
+        private final String destinationIP;
+        private final int sourcePort;
+        private final int destinationPort;
+        private boolean blocked;
 
-    public ThreatAlert(AttackType attackType, ThreatLevel level,
-                       String sourceIP, String details, Packet triggeringPacket) {
-        this.attackType       = attackType;
-        this.level            = level;
-        this.sourceIP         = sourceIP;
-        this.details          = details;
-        this.triggeringPacket = triggeringPacket;
-        this.detectedAt       = LocalDateTime.now();
-        this.blocked          = false;
-    }
+        public ThreatAlert(AttackType attackType, ThreatLevel level,
+                           String sourceIP, String details, Packet triggeringPacket) {
+            this(attackType, level, sourceIP, details, 0, 0, null, -1, -1, triggeringPacket);
+        }
+
+        public ThreatAlert(AttackType attackType, ThreatLevel level,
+                           String sourceIP, String details,
+                           int packetCount, int windowSeconds,
+                           String destinationIP, int sourcePort, int destinationPort,
+                           Packet triggeringPacket) {
+            this.attackType       = attackType;
+            this.level            = level;
+            this.sourceIP         = sourceIP;
+            this.details          = details;
+            this.triggeringPacket = triggeringPacket;
+            this.detectedAt       = LocalDateTime.now();
+            this.packetCount      = packetCount;
+            this.windowSeconds    = windowSeconds;
+            this.destinationIP    = destinationIP;
+            this.sourcePort       = sourcePort;
+            this.destinationPort  = destinationPort;
+            this.blocked          = false;
+        }
 
     public void markBlocked()           { this.blocked = true; }
+    public void clearBlocked()         { this.blocked = false; }
 
     public AttackType getAttackType()   { return attackType; }
     public ThreatLevel getLevel()       { return level; }
     public String getSourceIP()         { return sourceIP; }
-    public String getDetails()          { return details; }
-    public LocalDateTime getDetectedAt(){ return detectedAt; }
-    public String getFormattedTime()    { return detectedAt.format(FMT); }
-    public Packet getTriggeringPacket() { return triggeringPacket; }
-    public boolean isBlocked()          { return blocked; }
+        public String getDetails()          { return details; }
+        public int getPacketCount()         { return packetCount; }
+        public int getWindowSeconds()       { return windowSeconds; }
+        public String getDestinationIP()    { return destinationIP; }
+        public int getSourcePort()          { return sourcePort; }
+        public int getDestinationPort()     { return destinationPort; }
+        public LocalDateTime getDetectedAt(){ return detectedAt; }
+        public String getFormattedTime()    { return detectedAt.format(FMT); }
+        public Packet getTriggeringPacket() { return triggeringPacket; }
+        public boolean isBlocked()          { return blocked; }
+
+        public String getEvidence() {
+            StringBuilder sb = new StringBuilder();
+            if (packetCount > 0)
+                sb.append(packetCount).append(" packet(s) in ").append(windowSeconds).append("s");
+            if (destinationIP != null)
+                sb.append(sb.length() > 0 ? " | " : "").append("destination ").append(destinationIP);
+            if (sourcePort >= 0 || destinationPort >= 0) {
+                sb.append(sb.length() > 0 ? " | " : "");
+                sb.append('(');
+                if (sourcePort >= 0) sb.append("src ").append(sourcePort);
+                if (sourcePort >= 0 && destinationPort >= 0) sb.append(", ");
+                if (destinationPort >= 0) sb.append("dst ").append(destinationPort);
+                sb.append(')');
+            }
+            if (triggeringPacket != null) {
+                sb.append(sb.length() > 0 ? " | sample: " : "sample: ")
+                  .append(triggeringPacket.getSummary());
+            }
+            return sb.length() == 0 ? details : sb.toString();
+        }
 
     public String getSummary() {
         return String.format("[%s] %s from %s — %s%s",

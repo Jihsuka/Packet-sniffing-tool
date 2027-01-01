@@ -27,21 +27,26 @@ public abstract class Packet {
 
     // --- Constructor ---
     public Packet(int id, String sourceIP, String destinationIP,
-                  int packetSize, byte[] rawData) {
-        if (sourceIP == null || sourceIP.isBlank())
-            throw new IllegalArgumentException("Source IP cannot be empty");
-        if (destinationIP == null || destinationIP.isBlank())
-            throw new IllegalArgumentException("Destination IP cannot be empty");
-        if (packetSize < 0)
-            throw new IllegalArgumentException("Packet size cannot be negative");
+                      int packetSize, byte[] rawData) {
+            this(id, sourceIP, destinationIP, packetSize, rawData, LocalDateTime.now());
+        }
 
-        this.id = id;
-        this.sourceIP = sourceIP;
-        this.destinationIP = destinationIP;
-        this.packetSize = packetSize;
-        this.rawData = rawData != null ? rawData.clone() : new byte[0];
-        this.timestamp = LocalDateTime.now();
-    }
+        protected Packet(int id, String sourceIP, String destinationIP,
+                         int packetSize, byte[] rawData, LocalDateTime timestamp) {
+            if (sourceIP == null || sourceIP.isBlank())
+                throw new IllegalArgumentException("Source IP cannot be empty");
+            if (destinationIP == null || destinationIP.isBlank())
+                throw new IllegalArgumentException("Destination IP cannot be empty");
+            if (packetSize < 0)
+                throw new IllegalArgumentException("Packet size cannot be negative");
+
+            this.id = id;
+            this.sourceIP = sourceIP;
+            this.destinationIP = destinationIP;
+            this.packetSize = packetSize;
+            this.rawData = rawData != null ? rawData.clone() : new byte[0];
+            this.timestamp = timestamp != null ? timestamp : LocalDateTime.now();
+        }
 
     // --- Abstract methods (subclasses MUST implement) ---
 

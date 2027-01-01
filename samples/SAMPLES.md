@@ -1,0 +1,21 @@
+# Sample captures
+
+All samples are synthetic and deterministic; no live traffic or real personal data is included.
+
+| File | Packets | Purpose | Expected |
+|---|---:|---|---|
+| `normal.pcap` | 64 | Mixed HTTP/DNS/ICMP/TLS-style browsing | 0 alerts |
+| `syn-flood.pcap` | 30 | 30 SYNs from `10.0.0.50` to `192.168.1.100:80` | 1 SYN flood alert |
+| `port-scan.pcap` | 14 | 14 SYNs to ports 20–33 from `10.0.0.77` | 1 port-scan alert |
+| `web-dns.pcap` | 54 | HTTP request/response pairs plus DNS queries | 0 alerts |
+| `syn-flood.pcapng` | 30 | Same SYN flood in pcapng format | pcapng reads 30 packets; 1 alert |
+
+Start time is `2026-01-15 10:00:00` local time; the host is `192.168.1.100`; the attacker is `10.0.0.50`
+(SYN flood) or `10.0.0.77` (port scan). Generate/regenerate with:
+
+```bash
+python3 tools/make_samples.py
+```
+
+`make_samples.py` writes the four pcap files and `syn-flood.pcapng`. The tool requires Java 17+; no Python
+dependencies are needed at runtime.

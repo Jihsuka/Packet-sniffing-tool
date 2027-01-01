@@ -1,6 +1,7 @@
 package com.packetsniffer.gui;
 
 import com.packetsniffer.capture.CaptureEngine;
+import com.packetsniffer.capture.PcapReader;
 import com.packetsniffer.filter.FilterFactory;
 import com.packetsniffer.filter.Filterable;
 import com.packetsniffer.model.*;
@@ -10,9 +11,12 @@ import com.packetsniffer.security.ThreatLevel;
 import javax.swing.*;
 import javax.swing.border.*;
 import javax.swing.table.*;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.io.File;
 import java.util.*;
-import java.util.List;
 
 public class MainWindow extends JFrame {
 
@@ -32,7 +36,7 @@ public class MainWindow extends JFrame {
     private AlertTableModel alertTableModel;
     private JList<String> blockedIPList;
     private DefaultListModel<String> blockedIPModel;
-    private JLabel alertCountLabel, blockedCountLabel;
+    private JLabel alertCountLabel, blockedCountLabel, allowedCountLabel;
 
     //Control
     private JLabel statusLabel, statsLabel;
@@ -89,8 +93,25 @@ public class MainWindow extends JFrame {
         setMinimumSize(new Dimension(1050, 680));
         setLocationRelativeTo(null);
         buildUI();
-        registerEngineListener();
-        registerSecurityListener();
+                setJMenuBar(buildMenuBar());
+                registerEngineListener();
+                registerSecurityListener();
+                engine.addStateListener(state -> SwingUtilities.invokeLater(() -> {
+                    updateCaptureButtons();
+                    if (state == CaptureEngine.CaptureState.RUNNING) {
+                        setStatus(engine.isReplayMode()
+                            ? "  REPLAYING — playback is running"
+                            : "  CAPTURING — packets are being recorded",
+                            new Color(50, 200, 50));
+                    } else if (state == CaptureEngine.CaptureState.PAUSED) {
+                        setStatus("  PAUSED — click RESUME to continue", new Color(220, 180, 50));
+                    } else {
+                        setStatus(engine.isReplayMode()
+                            ? "  REPLAY IDLE — press PLAY REPLAY"
+                            : "  IDLE — press START to begin capturing packets",
+                            new Color(180, 180, 190));
+                    }
+                }));
     }
 
     //User interface
@@ -259,12 +280,13 @@ public class MainWindow extends JFrame {
         tableWrapper.add(tableScroll, BorderLayout.CENTER);
 
                 JTextArea detailArea = new JTextArea();
-                detailArea.setEditable(false);
-        detailArea.setFont(new Font("Monospaced", Font.PLAIN, 13));
-        detailArea.setBackground(new Color(28, 28, 32));
-        detailArea.setForeground(new Color(160, 220, 160));
-        detailArea.setMargin(new Insets(10, 12, 10, 12));
-        detailArea.setText("  Click any row above to inspect the full packet details here.");
+                                detailArea.setEditable(false);
+                                detailArea.setFont(new Font("Monospaced", Font.PLAIN, 13));
+                                detailArea.setBackground(new Color(28, 28, 32));
+                                detailArea.setForeground(new Color(160, 220, 160));
+                                detailArea.setMargin(new Insets(10, 12, 10, 12));
+                                detailArea.setText("  Click any row above to inspect the full packet details here.");
+                                this.detailArea = detailArea;
 
         JScrollPane detailScroll = new JScrollPane(detailArea);
         detailScroll.setBorder(titled("Packet Detail Inspector"));
@@ -331,19 +353,26 @@ public class MainWindow extends JFrame {
         JPanel summaryBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 16, 6));
         summaryBar.setBackground(new Color(50, 50, 58));
         alertCountLabel   = new JLabel("Alerts: 0");
-        blockedCountLabel = new JLabel("Blocked IPs: 0");
-        for (JLabel l : new JLabel[]{alertCountLabel, blockedCountLabel}) {
-            l.setForeground(Color.WHITE);
-            l.setFont(new Font("SansSerif", Font.BOLD, 13));
-            summaryBar.add(l);
-        }
-        JButton unblockSel = makeBtn(" Unblock Selected ", new Color(0, 110, 200), Color.WHITE, 12);
-        JButton unblockAll = makeBtn(" Unblock All ",      new Color(100,100,110), Color.WHITE, 12);
-        unblockSel.addActionListener(e -> onUnblockSelected());
-        unblockAll.addActionListener(e -> onUnblockAll());
-        summaryBar.add(unblockSel);
-        summaryBar.add(unblockAll);
-        panel.add(summaryBar, BorderLayout.NORTH);
+                blockedCountLabel = new JLabel("Blocked IPs: 0");
+                allowedCountLabel = new JLabel("Allowed IPs: 0");
+                for (JLabel l : new JLabel[]{alertCountLabel, blockedCountLabel, allowedCountLabel}) {
+                    l.setForeground(Color.WHITE);
+                    l.setFont(new Font("SansSerif", Font.BOLD, 13));
+                    summaryBar.add(l);
+                }
+                JButton unblockSel = makeBtn(" Unblock Selected ", new Color(0, 110, 200), Color.WHITE, 12);
+                JButton unblockAll = makeBtn(" Unblock All ",      new Color(100,100,110), Color.WHITE, 12);
+                JButton blockSel   = makeBtn(" Block Selected ",    new Color(170, 0, 0), Color.WHITE, 12);
+                JButton allowSel   = makeBtn(" Allow Selected ",    new Color(0, 110, 70), Color.WHITE, 12);
+                unblockSel.addActionListener(e -> onUnblockSelected());
+                unblockAll.addActionListener(e -> onUnblockAll());
+                blockSel.addActionListener(e -> onBlockSelected());
+                allowSel.addActionListener(e -> onAllowSelected());
+                summaryBar.add(unblockSel);
+                summaryBar.add(unblockAll);
+                summaryBar.add(blockSel);
+                summaryBar.add(allowSel);
+                panel.add(summaryBar, BorderLayout.NORTH);
 
         alertTableModel = new AlertTableModel();
         alertTable      = new JTable(alertTableModel);
@@ -354,7 +383,7 @@ public class MainWindow extends JFrame {
         alertTable.setGridColor(new Color(200,200,200));
         alertTable.setShowGrid(true);
 
-        int[] aw = {90,80,160,130,75,400};
+        int[] aw = {80, 80, 150, 130, 140, 60, 70, 70, 500};
         for (int i = 0; i < aw.length; i++)
             alertTable.getColumnModel().getColumn(i).setPreferredWidth(aw[i]);
 
@@ -435,7 +464,161 @@ public class MainWindow extends JFrame {
         return bar;
     }
 
-   //Listen sect.═════════════════════════════════════════════════════════════
+   //Menu / file actions
+    private JMenuBar buildMenuBar() {
+        JMenuBar bar = new JMenuBar();
+        JMenu file = new JMenu("File");
+        file.setMnemonic(KeyEvent.VK_F);
+
+        JMenuItem open = new JMenuItem("Open Capture...");
+        open.setAccelerator(javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_O, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        open.addActionListener(e -> chooseCaptureFile());
+
+        JMenuItem sample = new JMenuItem("Load Sample...");
+        sample.setAccelerator(javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_S, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        sample.addActionListener(e -> loadSelectedSample());
+
+        JMenuItem exportPacketsCsv = new JMenuItem("Export Packets CSV...");
+        exportPacketsCsv.addActionListener(e -> exportPackets(false));
+        JMenuItem exportPacketsJson = new JMenuItem("Export Packets JSON...");
+        exportPacketsJson.addActionListener(e -> exportPackets(true));
+        JMenuItem exportAlertsCsv = new JMenuItem("Export Alerts CSV...");
+        exportAlertsCsv.addActionListener(e -> exportAlerts(false));
+        JMenuItem exportAlertsJson = new JMenuItem("Export Alerts JSON...");
+        exportAlertsJson.addActionListener(e -> exportAlerts(true));
+
+        file.add(open);
+        file.add(sample);
+        file.addSeparator();
+        file.add(exportPacketsCsv);
+        file.add(exportPacketsJson);
+        file.addSeparator();
+        file.add(exportAlertsCsv);
+        file.add(exportAlertsJson);
+        file.addSeparator();
+        JMenuItem exit = new JMenuItem("Exit");
+        exit.addActionListener(e -> System.exit(0));
+        file.add(exit);
+
+        bar.add(file);
+        return bar;
+    }
+
+    private void chooseCaptureFile() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Open packet capture");
+        chooser.setFileFilter(new FileNameExtensionFilter("Packet captures (pcap/pcapng)", "pcap", "pcapng"));
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            loadCaptureFile(chooser.getSelectedFile());
+        }
+    }
+
+    private void loadSelectedSample() {
+        String[] names = {"Normal traffic", "SYN flood", "Port scan", "Web + DNS"};
+        String[] files = {"normal.pcap", "syn-flood.pcap", "port-scan.pcap", "web-dns.pcap"};
+        Object choice = JOptionPane.showInputDialog(this,
+            "Choose a sample capture:", "Load sample", JOptionPane.QUESTION_MESSAGE,
+            null, names, names[0]);
+        if (choice == null) return;
+        int index = java.util.Arrays.asList(names).indexOf(choice);
+        File file = new File("samples", files[index]);
+        if (!file.isFile()) {
+            JOptionPane.showMessageDialog(this,
+                "Sample not found: " + file.getAbsolutePath()
+                + "\n\nKeep the samples folder next to the working directory, or use Open Capture.",
+                "Sample missing", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+        loadCaptureFile(file);
+    }
+
+    private void loadCaptureFile(File file) {
+            try {
+                setStatus("  Loading " + file.getName() + " ...", new Color(80, 160, 220));
+                java.util.List<Packet> packets = PcapReader.read(file.toPath());
+                if (packets.isEmpty()) {
+                    JOptionPane.showMessageDialog(this, "No IPv4/Ethernet packets were found in that file.",
+                        "Empty capture", JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+                engine.loadCapture(packets);
+                tableModel.clear();
+                alertTableModel.clear();
+                ipTableModel.clear();
+                blockedIPModel.clear();
+                detailArea.setText("  Click any row above to inspect the full packet details here.");
+                updateStats();
+                refreshBlockedIPs();
+                startBtn.setText("  PLAY REPLAY  ");
+                setStatus("  Loaded " + packets.size() + " packets — press PLAY REPLAY", new Color(80, 160, 220));
+            } catch (Exception ex) {
+                JOptionPane.showMessageDialog(this, "Could not read capture:\n" + ex.getMessage(),
+                    "Load failed", JOptionPane.ERROR_MESSAGE);
+                setStatus("  Could not load capture", new Color(220, 80, 80));
+            }
+        }
+
+    private void exportPackets(boolean json) {
+        if (engine.getTotalCaptured() == 0) {
+            JOptionPane.showMessageDialog(this, "There are no packets to export yet.", "Nothing to export",
+                JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Export packets");
+        chooser.setFileFilter(new FileNameExtensionFilter(json ? "JSON" : "CSV", json ? "json" : "csv"));
+        chooser.setSelectedFile(new File("packets-export." + (json ? "json" : "csv")));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File file = chooser.getSelectedFile();
+        if (!json && !file.getName().toLowerCase().endsWith(".csv")) file = new File(file.getPath() + ".csv");
+        if (json && !file.getName().toLowerCase().endsWith(".json")) file = new File(file.getPath() + ".json");
+        try {
+            if (json) ExportUtil.exportPacketsJson(engine.getCapturedPackets(), file);
+            else ExportUtil.exportPacketsCsv(engine.getCapturedPackets(), file);
+            setStatus("  Exported " + engine.getTotalCaptured() + " packets to " + file.getName(), new Color(50, 180, 90));
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "Export failed:\n" + ex.getMessage(), "Export failed",
+                JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void exportAlerts(boolean json) {
+        var alerts = engine.getThreatDetector().getAlertHistory();
+        if (alerts.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "There are no alerts to export yet.", "Nothing to export",
+                JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Export alerts");
+        chooser.setFileFilter(new FileNameExtensionFilter(json ? "JSON" : "CSV", json ? "json" : "csv"));
+        chooser.setSelectedFile(new File("alerts-export." + (json ? "json" : "csv")));
+        if (chooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return;
+        File file = chooser.getSelectedFile();
+        if (!json && !file.getName().toLowerCase().endsWith(".csv")) file = new File(file.getPath() + ".csv");
+        if (json && !file.getName().toLowerCase().endsWith(".json")) file = new File(file.getPath() + ".json");
+        try {
+            if (json) ExportUtil.exportAlertsJson(alerts, file);
+            else ExportUtil.exportAlertsCsv(alerts, file);
+            setStatus("  Exported " + alerts.size() + " alerts to " + file.getName(), new Color(50, 180, 90));
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "Export failed:\n" + ex.getMessage(), "Export failed",
+                JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void updateCaptureButtons() {
+        boolean running = engine.getState() == CaptureEngine.CaptureState.RUNNING;
+        boolean paused = engine.getState() == CaptureEngine.CaptureState.PAUSED;
+        startBtn.setEnabled(!running);
+        startBtn.setText(engine.isReplayMode() ? "  PLAY REPLAY  " : "  START  ");
+        pauseBtn.setEnabled(running || paused);
+        pauseBtn.setText(paused ? "  RESUME  " : "  PAUSE  ");
+        pauseBtn.setBackground(paused ? new Color(0, 110, 160) : new Color(160, 100, 0));
+        stopBtn.setEnabled(running || paused);
+    }
+
+    //Listen sect.═════════════════════════════════════════════════════════════
 
     private void registerEngineListener() {
         engine.addPacketListener(packet -> SwingUtilities.invokeLater(() -> {
@@ -466,55 +649,39 @@ public class MainWindow extends JFrame {
 
     //Buttons
     private void onStart() {
-        engine.setCaptureRate((int) rateSpinner.getValue());
-        engine.start();
-        startBtn.setEnabled(false);
-        pauseBtn.setEnabled(true);
-        stopBtn.setEnabled(true);
-        setStatus("  CAPTURING — packets are being recorded", new Color(50, 200, 50));
-    }
-
-    private void onPause() {
-        if (engine.getState() == CaptureEngine.CaptureState.RUNNING) {
-            engine.pause();
-            pauseBtn.setText("  RESUME  ");
-            pauseBtn.setBackground(new Color(0, 110, 160));
-            setStatus("  PAUSED — click RESUME to continue", new Color(220, 180, 50));
-        } else {
-            engine.resume();
-            pauseBtn.setText("  PAUSE  ");
-            pauseBtn.setBackground(new Color(160, 100, 0));
-            setStatus("  CAPTURING — packets are being recorded", new Color(50, 200, 50));
+            engine.setCaptureRate((int) rateSpinner.getValue());
+            engine.start();
+            updateCaptureButtons();
         }
-    }
 
-    private void onStop() {
-        engine.stop();
-        startBtn.setEnabled(true);
-        pauseBtn.setEnabled(false);
-        pauseBtn.setText("  PAUSE  ");
-        pauseBtn.setBackground(new Color(160, 100, 0));
-        stopBtn.setEnabled(false);
-        setStatus("  STOPPED — press START to begin a new session", new Color(180, 180, 190));
-    }
+        private void onPause() {
+            if (engine.getState() == CaptureEngine.CaptureState.RUNNING) {
+                engine.pause();
+            } else if (engine.getState() == CaptureEngine.CaptureState.PAUSED) {
+                engine.resume();
+            }
+            updateCaptureButtons();
+        }
 
-    private void onClear() {
-        engine.clear();
-        tableModel.clear();
-        alertTableModel.clear();
-        ipTableModel.clear();
-        blockedIPModel.clear();
-        detailArea.setText("  Click any row above to inspect the full packet details here.");
-        tabbedPane.setTitleAt(2, "  Security  ");
-        updateStats();
-        setStatus("  IDLE — press START to begin capturing packets", new Color(180, 180, 190));
-        startBtn.setEnabled(true);
-        pauseBtn.setEnabled(false);
-        stopBtn.setEnabled(false);
-    }
+        private void onStop() {
+            engine.stop();
+            updateCaptureButtons();
+        }
+
+        private void onClear() {
+            engine.clear();
+            tableModel.clear();
+            alertTableModel.clear();
+            ipTableModel.clear();
+            blockedIPModel.clear();
+            detailArea.setText("  Click any row above to inspect the full packet details here.");
+            tabbedPane.setTitleAt(2, "  Security  ");
+            updateStats();
+            updateCaptureButtons();
+        }
 
     private void onApplyFilter() {
-        List<Filterable> filters = new ArrayList<>();
+        java.util.List<Filterable> filters = new ArrayList<>();
         String proto = (String) protocolFilter.getSelectedItem();
         if (proto != null && !proto.equals("All Protocols"))
             filters.add(FilterFactory.byProtocol(proto));
@@ -550,20 +717,59 @@ public class MainWindow extends JFrame {
     }
 
     private void onUnblockSelected() {
-        String sel = blockedIPList.getSelectedValue();
-        if (sel != null) { engine.getThreatDetector().unblockIP(sel); refreshBlockedIPs(); updateStats(); ipTableModel.fireTableDataChanged(); }
-    }
+            String sel = blockedIPList.getSelectedValue();
+            if (sel != null) { engine.getThreatDetector().unblockIP(sel); refreshBlockedIPs(); updateStats(); ipTableModel.fireTableDataChanged(); }
+        }
 
-    private void onUnblockAll() {
-        engine.getThreatDetector().unblockAll(); refreshBlockedIPs(); updateStats(); ipTableModel.fireTableDataChanged();
-    }
+        private void onUnblockAll() {
+            engine.getThreatDetector().unblockAll(); refreshBlockedIPs(); updateStats(); ipTableModel.fireTableDataChanged();
+        }
+
+        private void onBlockSelected() {
+            int row = alertTable.getSelectedRow();
+            if (row < 0 || row >= alertTableModel.getRowCount()) {
+                JOptionPane.showMessageDialog(this, "Select an alert first.", "No alert selected",
+                    JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            ThreatAlert alert = alertTableModel.getAlertAt(row);
+            int choice = JOptionPane.showConfirmDialog(this,
+                "Block " + alert.getSourceIP() + "? Packets from this IP will be dropped.",
+                "Confirm block", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (choice != JOptionPane.YES_OPTION) return;
+            if (engine.getThreatDetector().blockIP(alert.getSourceIP())) {
+                alertTableModel.fireTableDataChanged();
+                refreshBlockedIPs();
+                updateStats();
+                ipTableModel.fireTableDataChanged();
+            } else {
+                JOptionPane.showMessageDialog(this, "That IP is already allowed or blocked.", "No change",
+                    JOptionPane.INFORMATION_MESSAGE);
+            }
+        }
+
+        private void onAllowSelected() {
+            int row = alertTable.getSelectedRow();
+            if (row < 0 || row >= alertTableModel.getRowCount()) {
+                JOptionPane.showMessageDialog(this, "Select an alert first.", "No alert selected",
+                    JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            ThreatAlert alert = alertTableModel.getAlertAt(row);
+            engine.getThreatDetector().allowIP(alert.getSourceIP());
+            alertTableModel.fireTableDataChanged();
+            refreshBlockedIPs();
+            updateStats();
+            ipTableModel.fireTableDataChanged();
+        }
 
     //Helpers
     private void refreshBlockedIPs() {
         blockedIPModel.clear();
         engine.getThreatDetector().getBlockedIPs().forEach(blockedIPModel::addElement);
         blockedCountLabel.setText("Blocked IPs: " + engine.getThreatDetector().getBlockedCount());
-        alertCountLabel.setText("Alerts: " + engine.getThreatDetector().getAlertCount());
+                alertCountLabel.setText("Alerts: " + engine.getThreatDetector().getAlertCount());
+                allowedCountLabel.setText("Allowed IPs: " + engine.getThreatDetector().getAllowedIPs().size());
     }
 
     private void updateStats() {
@@ -580,25 +786,49 @@ public class MainWindow extends JFrame {
 
     //Toolbar
     private JButton makeBtn(String text, Color bg, Color fg, int fontSize) {
-        JButton b = new JButton(text);
-        b.setBackground(bg);
-        b.setForeground(fg);
-        b.setFont(new Font("SansSerif", Font.BOLD, fontSize));
-        b.setFocusPainted(false);
-        b.setOpaque(true);
-        b.setBorderPainted(true);
-        b.setBorder(BorderFactory.createCompoundBorder(
-            BorderFactory.createLineBorder(bg.darker(), 1),
-            BorderFactory.createEmptyBorder(7, 14, 7, 14)
-        ));
-        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        // Hover effect
-        b.addMouseListener(new java.awt.event.MouseAdapter() {
-            public void mouseEntered(java.awt.event.MouseEvent e) { b.setBackground(bg.brighter()); }
-            public void mouseExited(java.awt.event.MouseEvent e)  { b.setBackground(bg); }
-        });
-        return b;
-    }
+            FlatButton b = new FlatButton(text, bg, fg, fontSize);
+            b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            // Hover effect
+            b.addMouseListener(new java.awt.event.MouseAdapter() {
+                public void mouseEntered(java.awt.event.MouseEvent e) { b.setBackground(bg.brighter()); }
+                public void mouseExited(java.awt.event.MouseEvent e)  { b.setBackground(bg); }
+            });
+            return b;
+        }
+
+        private static class FlatButton extends JButton {
+            FlatButton(String text, Color bg, Color fg, int fontSize) {
+                super(text);
+                setBackground(bg);
+                setForeground(fg);
+                setFont(new Font("SansSerif", Font.BOLD, fontSize));
+                setFocusPainted(false);
+                setOpaque(false);
+                setContentAreaFilled(false);
+                setBorderPainted(false);
+                setBorder(BorderFactory.createEmptyBorder(7, 14, 7, 14));
+                setRolloverEnabled(false);
+            }
+
+            @Override
+            protected void paintComponent(java.awt.Graphics g) {
+                java.awt.Graphics2D g2 = (java.awt.Graphics2D) g.create();
+                g2.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING,
+                    java.awt.RenderingHints.VALUE_ANTIALIAS_ON);
+                Color bg = getBackground();
+                g2.setColor(bg);
+                g2.fillRoundRect(0, 0, getWidth(), getHeight(), 8, 8);
+                g2.setColor(bg.darker());
+                g2.drawRoundRect(0, 0, getWidth() - 1, getHeight() - 1, 8, 8);
+                g2.setColor(isEnabled() ? getForeground() : new Color(120, 120, 120));
+                g2.setFont(getFont());
+                java.awt.FontMetrics fm = g2.getFontMetrics();
+                int x = (getWidth() - fm.stringWidth(getText())) / 2;
+                int y = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+                g2.drawString(getText(), Math.max(0, x), y);
+                g2.dispose();
+            }
+        }
 
     private JLabel fieldLabel(String text) {
         JLabel l = new JLabel(text);
@@ -672,7 +902,7 @@ public class MainWindow extends JFrame {
 
     //Models
     private static class PacketTableModel extends DefaultTableModel {
-        private final List<Packet> packets = new ArrayList<>();
+        private final java.util.List<Packet> packets = new ArrayList<>();
         private static final String[] COLS = {
             "#","Time","Proto","Source IP","Dest IP","Size","Geolocation","Application","Summary"
         };
@@ -737,18 +967,22 @@ public class MainWindow extends JFrame {
     }
 
     private static class AlertTableModel extends DefaultTableModel {
-        private final List<ThreatAlert> alerts = new ArrayList<>();
-        private static final String[] COLS = {"Time","Level","Attack Type","Source IP","Blocked?","Details"};
-        public AlertTableModel() { super(COLS, 0); }
+        private final java.util.List<ThreatAlert> alerts = new ArrayList<>();
+        private static final String[] COLS = {
+                    "Time","Level","Attack Type","Source IP","Destination","Count","Window","Blocked?","Evidence"
+                };
+                public AlertTableModel() { super(COLS, 0); }
 
-        public void addAlert(ThreatAlert a) {
-            alerts.add(a);
-            addRow(new Object[]{
-                a.getFormattedTime(), a.getLevel().getLabel(),
-                a.getAttackType().getName(), a.getSourceIP(),
-                a.isBlocked() ? "YES" : "--", a.getDetails()
-            });
-        }
+                public void addAlert(ThreatAlert a) {
+                    alerts.add(a);
+                    addRow(new Object[]{
+                        a.getFormattedTime(), a.getLevel().getLabel(),
+                        a.getAttackType().getName(), a.getSourceIP(),
+                        a.getDestinationIP() == null ? "" : a.getDestinationIP(),
+                        a.getPacketCount(), a.getWindowSeconds(),
+                        a.isBlocked() ? "YES" : "--", a.getEvidence()
+                    });
+                }
         public void clear()                         { alerts.clear(); setRowCount(0); }
         public ThreatAlert getAlertAt(int row)      { return alerts.get(row); }
         public boolean isCellEditable(int r, int c) { return false; }

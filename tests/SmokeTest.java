@@ -1,0 +1,123 @@
+import com.packetsniffer.capture.CaptureEngine;
+import com.packetsniffer.capture.PcapReader;
+import com.packetsniffer.gui.ExportUtil;
+import com.packetsniffer.model.Packet;
+import com.packetsniffer.model.TCPPacket;
+import com.packetsniffer.security.ThreatAlert;
+import com.packetsniffer.security.ThreatDetector;
+
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * Dependency-free smoke test for the replay reader, detector, block/allow
+ * behaviour and exporters. Run with scripts/test.sh or scripts/test.ps1.
+ */
+public class SmokeTest {
+    private static int passed;
+    private static int failed;
+
+    public static void main(String[] args) throws Exception {
+        List<Packet> normal = PcapReader.read(Path.of("samples/normal.pcap"));
+        check(normal.size() == 64, "normal sample has 64 packets, got " + normal.size());
+
+        ThreatDetector normalDetector = new Detector();
+        for (Packet p : normal) normalDetector.analyse(p);
+        check(normalDetector.getAlertCount() == 0, "normal sample has no alerts");
+
+        List<Packet> syn = PcapReader.read(Path.of("samples/syn-flood.pcap"));
+        ThreatDetector synDetector = new Detector();
+        for (Packet p : syn) synDetector.analyse(p);
+        check(synDetector.getAlertCount() == 1, "SYN flood sample has one alert");
+        ThreatAlert synAlert = synDetector.getAlertHistory().get(0);
+        check(synAlert.getAttackType().name().equals("SYN_FLOOD"), "alert is SYN_FLOOD");
+        check(synAlert.getPacketCount() == 20, "SYN alert counts 20 packets, got " + synAlert.getPacketCount());
+        check(synAlert.getEvidence().contains("20 packet(s) in 5s"), "SYN alert has evidence");
+        check(synAlert.getDestinationIP() != null && synAlert.getDestinationIP().startsWith("192.168.1"),
+            "SYN alert has destination evidence");
+
+        List<Packet> scan = PcapReader.read(Path.of("samples/port-scan.pcap"));
+        ThreatDetector scanDetector = new Detector();
+        for (Packet p : scan) scanDetector.analyse(p);
+        check(scanDetector.getAlertCount() == 1, "port scan sample has one alert");
+        check(scanDetector.getAlertHistory().get(0).getAttackType().name().equals("PORT_SCAN"),
+            "alert is PORT_SCAN");
+
+        List<Packet> web = PcapReader.read(Path.of("samples/web-dns.pcap"));
+        ThreatDetector webDetector = new Detector();
+        for (Packet p : web) webDetector.analyse(p);
+        check(webDetector.getAlertCount() == 0, "web/DNS sample has no alerts");
+
+        List<Packet> pcapng = PcapReader.read(Path.of("samples/syn-flood.pcapng"));
+        check(pcapng.size() == syn.size(), "pcapng replay reads the same packet count");
+
+        // Block/allow is explicit and affects subsequent packets.
+        TCPPacket probe = new TCPPacket(9999, "10.0.0.50", "192.168.1.100", 60, new byte[60],
+            40000, 80, true, false, false, false, 1, 65535, LocalDateTime.of(2026, 1, 15, 10, 0, 1));
+        ThreatDetector control = new Detector();
+        check(control.analyse(probe), "probe is allowed before blocking");
+        check(control.blockIP("10.0.0.50"), "blockIP returns true");
+        check(!control.analyse(probe), "blocked IP is dropped");
+        control.allowIP("10.0.0.50");
+        check(control.analyse(probe), "allowed IP is permitted again");
+
+        // Export round-trip.
+        File csv = File.createTempFile("packets-", ".csv");
+        File json = File.createTempFile("packets-", ".json");
+        File alertCsv = File.createTempFile("alerts-", ".csv");
+        File alertJson = File.createTempFile("alerts-", ".json");
+        try {
+            ExportUtil.exportPacketsCsv(normal, csv);
+            String csvText = Files.readString(csv.toPath(), StandardCharsets.UTF_8);
+            check(csvText.contains("source_ip") && csvText.contains("192.168.1.100"), "packet CSV has headers/data");
+
+            ExportUtil.exportPacketsJson(normal, json);
+            String jsonText = Files.readString(json.toPath(), StandardCharsets.UTF_8);
+            check(jsonText.contains("\"packets\"") && jsonText.contains("192.168.1.100"), "packet JSON has data");
+
+            ExportUtil.exportAlertsCsv(List.of(synAlert), alertCsv);
+            String alertCsvText = Files.readString(alertCsv.toPath(), StandardCharsets.UTF_8);
+            check(alertCsvText.contains("SYN Flood") && alertCsvText.contains("20 packet(s)"),
+                "alert CSV has evidence");
+
+            ExportUtil.exportAlertsJson(List.of(synAlert), alertJson);
+            String alertJsonText = Files.readString(alertJson.toPath(), StandardCharsets.UTF_8);
+            check(alertJsonText.contains("\"attack_type\":\"SYN Flood\"") && alertJsonText.contains("20 packet(s)"),
+                "alert JSON has evidence");
+        } finally {
+            csv.delete();
+            json.delete();
+            alertCsv.delete();
+            alertJson.delete();
+        }
+
+        // Replay engine path: load, play at a fast rate, confirm the alert arrives.
+        CaptureEngine engine = new CaptureEngine();
+        engine.setCaptureRate(20);
+        engine.loadCapture(syn);
+        engine.start();
+        Thread.sleep(2500);
+        engine.stop();
+        check(engine.getTotalCaptured() > 20, "replay engine captured packets");
+        check(engine.getThreatDetector().getAlertCount() == 1, "replay engine detected the SYN flood");
+
+        System.out.println("PASSED: " + passed + "  FAILED: " + failed);
+        if (failed > 0) System.exit(1);
+    }
+
+    private static final class Detector extends ThreatDetector {
+    }
+
+    private static void check(boolean condition, String message) {
+        if (condition) {
+            passed++;
+        } else {
+            failed++;
+            System.out.println("FAIL: " + message);
+        }
+    }
+}

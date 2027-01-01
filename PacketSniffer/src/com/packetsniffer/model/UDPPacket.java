@@ -1,5 +1,7 @@
 package com.packetsniffer.model;
 
+import java.time.LocalDateTime;
+
 /**
  * Represents a UDP (User Datagram Protocol) packet.
  *
@@ -14,9 +16,17 @@ public class UDPPacket extends Packet {
     private final int dataLength;
 
     public UDPPacket(int id, String sourceIP, String destinationIP,
-                     int packetSize, byte[] rawData,
-                     int sourcePort, int destinationPort, int dataLength) {
-        super(id, sourceIP, destinationIP, packetSize, rawData);
+                         int packetSize, byte[] rawData,
+                         int sourcePort, int destinationPort, int dataLength) {
+            this(id, sourceIP, destinationIP, packetSize, rawData,
+                 sourcePort, destinationPort, dataLength, LocalDateTime.now());
+        }
+
+        public UDPPacket(int id, String sourceIP, String destinationIP,
+                         int packetSize, byte[] rawData,
+                         int sourcePort, int destinationPort, int dataLength,
+                         LocalDateTime timestamp) {
+            super(id, sourceIP, destinationIP, packetSize, rawData, timestamp);
         this.sourcePort = sourcePort;
         this.destinationPort = destinationPort;
         this.dataLength = dataLength;

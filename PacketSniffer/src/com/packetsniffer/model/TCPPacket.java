@@ -1,5 +1,7 @@
 package com.packetsniffer.model;
 
+import java.time.LocalDateTime;
+
 /**
  * Represents a TCP (Transmission Control Protocol) packet.
  *
@@ -21,11 +23,21 @@ public class TCPPacket extends Packet {
     private final int windowSize;
 
     public TCPPacket(int id, String sourceIP, String destinationIP,
-                     int packetSize, byte[] rawData,
-                     int sourcePort, int destinationPort,
-                     boolean syn, boolean ack, boolean fin, boolean rst,
-                     int sequenceNumber, int windowSize) {
-        super(id, sourceIP, destinationIP, packetSize, rawData);
+                         int packetSize, byte[] rawData,
+                         int sourcePort, int destinationPort,
+                         boolean syn, boolean ack, boolean fin, boolean rst,
+                         int sequenceNumber, int windowSize) {
+            this(id, sourceIP, destinationIP, packetSize, rawData,
+                 sourcePort, destinationPort, syn, ack, fin, rst,
+                 sequenceNumber, windowSize, LocalDateTime.now());
+        }
+
+        public TCPPacket(int id, String sourceIP, String destinationIP,
+                         int packetSize, byte[] rawData,
+                         int sourcePort, int destinationPort,
+                         boolean syn, boolean ack, boolean fin, boolean rst,
+                         int sequenceNumber, int windowSize, LocalDateTime timestamp) {
+            super(id, sourceIP, destinationIP, packetSize, rawData, timestamp);
         this.sourcePort = sourcePort;
         this.destinationPort = destinationPort;
         this.synFlag = syn;

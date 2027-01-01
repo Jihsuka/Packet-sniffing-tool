@@ -1,16 +1,23 @@
 # 🛡 Java Network Packet Sniffer
 
-A network packet analyser built in **Java** with a **Swing GUI**, demonstrating core OOP principles through a realistic cybersecurity/networking tool.
+A network packet analyser built in **Java** with a **Swing GUI**, demonstrating core OOP principles through a
+realistic cybersecurity/networking tool. The primary mode is **pcap/pcapng replay**; live capture is not
+implemented in this educational prototype.
 
 ---
 
 ## 📸 Features
 
-- **Live packet capture simulation** — TCP, UDP, ICMP and HTTP packets generated in real time
+- **pcap/pcapng replay** — load a capture or choose one of the bundled samples; packets are parsed from
+  Ethernet/IPv4/IPv6 into TCP, UDP, ICMP and HTTP models
+- **Live packet capture simulation** — TCP, UDP, ICMP and HTTP packets generated in real time as a fallback
 - **Colour-coded packet table** — each protocol has its own highlight colour for instant identification
 - **Packet detail panel** — click any packet to see full protocol-level breakdown
 - **Multi-criteria filtering** — filter by protocol, IP address, port number, or any combination
-- **Capture controls** — Start, Pause/Resume, Stop, Clear with adjustable capture speed (1–20 packets/sec)
+- **Capture controls** — Start/Pause/Resume/Stop/Clear with adjustable replay speed (1–20 packets/sec)
+- **Alert evidence** — packet count, 5 s window, destination, ports, severity and a sample packet
+- **Explicit allowlist/block** — block asks for confirmation; allowlist/ignore removes the block
+- **Export** — packets and alerts to CSV or JSON from the File menu
 - **Live statistics bar** — running count of total packets and per-protocol breakdown
 
 ---
@@ -30,9 +37,9 @@ A network packet analyser built in **Java** with a **Swing GUI**, demonstrating 
 | **Observer pattern** | `CaptureEngine` notifies registered `Consumer<Packet>` listeners when a packet is captured |
 | **Factory pattern** | `FilterFactory` creates filter objects; `PacketGenerator` creates packet subtypes |
 | **Composite pattern** | `CompositeFilter` combines multiple `Filterable` instances with AND logic |
-| **Inner classes** | `PacketTableModel` and `ProtocolColorRenderer` inside `MainWindow` |
+| **Inner classes** | `PacketTableModel`, `ProtocolColorRenderer` and `FlatButton` inside `MainWindow` |
 | **Generics** | `List<Packet>`, `Consumer<Packet>`, `List<Filterable>` throughout |
-| **Concurrency** | `ScheduledExecutorService` for background capture; `SwingUtilities.invokeLater()` for thread-safe GUI |
+| **Concurrency** | `ScheduledExecutorService` for background capture/replay; `SwingUtilities.invokeLater()` for thread-safe GUI |
 
 ---
 
@@ -51,13 +58,30 @@ PacketSniffer/
         │   └── HTTPPacket.java              ← Extends TCPPacket (multi-level)
         ├── capture/
         │   ├── CaptureEngine.java           ← Core engine, observer pattern
-        │   └── PacketGenerator.java         ← Simulated packet factory
+        │   ├── PcapReader.java               ← pcap/pcapng → Packet list
+        │   └── PacketGenerator.java          ← Simulated packet factory
         ├── filter/
         │   └── FilterFactory.java           ← Filter strategy + composite
         ├── exception/
         │   └── CaptureException.java        ← Custom exceptions
-        └── gui/
-            └── MainWindow.java              ← Swing GUI, inner classes
+        ├── gui/
+        │   ├── MainWindow.java              ← Swing GUI, inner classes
+        │   └── ExportUtil.java              ← CSV/JSON exporters
+        └── security/
+            ├── ThreatDetector.java          ← thresholds/windows/alerts
+            └── ThreatAlert.java             ← alert + evidence
+```
+
+Root-level files:
+
+```
+README.md                  ← overview, samples, build/test, limits
+tests/SmokeTest.java       ← dependency-free test suite
+scripts/build.sh/.ps1      ← compile
+scripts/test.sh/.ps1       ← compile + test
+.github/workflows/build.yml
+samples/*.pcap, *.pcapng   ← bundled deterministic samples
+tools/make_samples.py      ← deterministic sample generator
 ```
 
 ---
@@ -68,49 +92,61 @@ PacketSniffer/
 - Java 17 or higher (uses switch expressions and record patterns)
 - No external dependencies — pure Java SE
 
-### Compile
+### Compile / test / run
+
+From the repository root:
 
 ```bash
-# From the PacketSniffer/ directory
-find src -name "*.java" > sources.txt
-javac -d out @sources.txt
-```
-
-### Run
-
-```bash
+./scripts/build.sh
+./scripts/test.sh
 java -cp out com.packetsniffer.Main
 ```
 
+PowerShell:
+
+```powershell
+pwsh -File scripts/build.ps1
+pwsh -File scripts/test.ps1
+java -cp out com.packetsniffer.Main
+```
+
+The smoke test covers pcap/pcapng parsing, both detector rules, allow/block, exports and the replay engine.
+
 ### Using an IDE (recommended)
-1. Open the `PacketSniffer/` folder as a project in **IntelliJ IDEA** or **Eclipse**
-2. Mark `src/` as the sources root
+1. Open the repository root as a project in **IntelliJ IDEA** or **Eclipse**
+2. Mark `PacketSniffer/src/` as the sources root
 3. Run `com.packetsniffer.Main`
 
 ---
 
 ## 🎮 How to Use
 
-1. Click **▶ Start** to begin capturing packets
-2. Packets appear in the table, colour-coded by protocol:
-   - 🔵 Blue = TCP
-   - 🟢 Green = UDP
-   - 🟡 Yellow = ICMP
-   - 🟣 Purple = HTTP
-3. **Click any row** to see the full packet detail in the panel below
-4. Use the **Filter bar** to narrow down by protocol, IP, or port — click **Apply**
-5. Adjust the **Speed** spinner to change packets per second
-6. Use **⏸ Pause** / **▶ Resume** to freeze capture without losing data
-7. **⏹ Stop** ends the session; **🗑 Clear** resets everything
+1. Click **File → Load Sample…** (or **Open Capture…**) to load a pcap/pcapng.
+2. Select a row to see the full packet detail in the panel below.
+3. Use the **Filter bar** to narrow down by protocol, IP, or port — click **Apply**.
+4. Adjust the **Speed** spinner (1–20 packets/sec) and click **PLAY REPLAY** to step through the capture.
+5. Use **⏸ Pause** / **▶ Resume** to freeze replay without losing data; **⏹ Stop** ends it; **🗑 Clear** resets.
+6. Switch to the **Security** tab to see alerts. Use **Block Selected** (confirmation required) or
+   **Allow Selected** to change the source IP's policy.
+7. Use **File → Export Packets/…** or **Export Alerts/…** to save CSV/JSON.
+
+Protocol colours: 🔵 TCP, 🟢 UDP, 🟡 ICMP, 🟣 HTTP.
+
+The bundled samples are listed in `samples/SAMPLES.md`; `tools/make_samples.py` regenerates them.
 
 ---
 
 ## 📝 Notes
 
-This project simulates packet capture for educational and portfolio purposes. In a production tool, the `PacketGenerator` would be replaced with a real network capture library such as [pcap4j](https://github.com/kaitoy/pcap4j), which wraps `libpcap`/`WinPcap` for live interface sniffing.
+This project uses synthetic captures for educational and portfolio purposes. Live capture is deliberately out
+of scope for this prototype: on Windows it needs Npcap/WinPcap and administrator rights and is fragile in a
+portfolio demo. The simulation generator remains only as a fallback when no capture is loaded.
+
+Detection thresholds are intentionally simple and calibrated against the bundled samples. HTTP is parsed from
+the first data segment; TLS is not decrypted. This is not a production IDS, SIEM or full protocol dissector.
 
 ---
 
 ## 👨‍💻 Author
 
-Built as a Java OOP portfolio project — Singapore, 2024.
+Built as a Java OOP portfolio project.

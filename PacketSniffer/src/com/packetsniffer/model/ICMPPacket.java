@@ -1,5 +1,7 @@
 package com.packetsniffer.model;
 
+import java.time.LocalDateTime;
+
 /**
  * Represents an ICMP (Internet Control Message Protocol) packet.
  * ICMP is used for ping, traceroute, and network diagnostics.
@@ -29,9 +31,17 @@ public class ICMPPacket extends Packet {
     private final int checksum;
 
     public ICMPPacket(int id, String sourceIP, String destinationIP,
-                      int packetSize, byte[] rawData,
-                      ICMPType icmpType, int typeCode, int checksum) {
-        super(id, sourceIP, destinationIP, packetSize, rawData);
+                          int packetSize, byte[] rawData,
+                          ICMPType icmpType, int typeCode, int checksum) {
+            this(id, sourceIP, destinationIP, packetSize, rawData,
+                 icmpType, typeCode, checksum, LocalDateTime.now());
+        }
+
+        public ICMPPacket(int id, String sourceIP, String destinationIP,
+                          int packetSize, byte[] rawData,
+                          ICMPType icmpType, int typeCode, int checksum,
+                          LocalDateTime timestamp) {
+            super(id, sourceIP, destinationIP, packetSize, rawData, timestamp);
         this.icmpType = icmpType;
         this.typeCode = typeCode;
         this.checksum = checksum;

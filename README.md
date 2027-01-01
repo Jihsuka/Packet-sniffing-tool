@@ -1,0 +1,122 @@
+# Packet Sniffer
+
+A small, reproducible network-traffic inspection tool for learning how captures work:
+load a `pcap`/`pcapng`, inspect packets, filter what matters, see why something was flagged, and export the evidence.
+
+This is an **educational prototype**, not a production IDS. It handles TCP/UDP/ICMP/HTTP and three attack
+scenarios; it does not do live sniffing, full protocol decoding, SIEM integration or AI detection.
+
+![Packet Sniffer Security tab showing a SYN flood alert with evidence](docs/packet-sniffer.png)
+
+## The product story
+
+**Audience:** students, hobbyists and SOC trainees learning packet analysis.
+
+**Promise:** open a sample capture, inspect what is on the wire, spot flood/scan behaviour, click into the
+evidence, and export a report.
+
+**Demo flow:**
+
+1. Open a sample capture or click **Load Sample…**.
+2. Select a row to see the full packet detail.
+3. Use the filter bar to narrow the table (protocol, IP, port, or a combination).
+4. Switch to **Security**; an alert shows packet count, time window, endpoints, ports and a sample packet.
+5. Use **Block Selected** (with confirmation) or **Allow Selected** for the source IP.
+6. Use **File → Export …** to save packets or alerts as CSV/JSON.
+
+The app starts in simulation mode so it can run without a capture. **Load Sample…** is the replay path;
+the four bundled captures are synthetic but realistic and anonymised.
+
+## Sample captures
+
+| File | Packets | Expected result |
+|---|---:|---|
+| `samples/normal.pcap` | 64 | 0 alerts (HTTP/DNS/ICMP/TLS-style browsing) |
+| `samples/syn-flood.pcap` | 30 | 1 SYN flood alert from `10.0.0.50` |
+| `samples/port-scan.pcap` | 14 | 1 port-scan alert from `10.0.0.77` |
+| `samples/web-dns.pcap` | 54 | 0 alerts (HTTP request/response + DNS) |
+| `samples/syn-flood.pcapng` | 30 | pcapng support check; same 30 packets |
+
+`tools/make_samples.py` regenerates the pcap files deterministically. The pcapng file is the same SYN-flood
+stream in pcapng format. All captures use fixed timestamps (`2026-01-15 10:00:00` local start) and synthetic
+addresses.
+
+## Build and test
+
+Requirements: Java 17+ and `javac`/`java`. There are no third-party dependencies.
+
+```bash
+# compile
+./scripts/build.sh
+
+# compile + run the smoke test
+./scripts/test.sh
+
+# run
+java -cp out com.packetsniffer.Main
+```
+
+On Windows PowerShell:
+
+```powershell
+pwsh -File scripts/build.ps1
+pwsh -File scripts/test.ps1
+java -cp out com.packetsniffer.Main
+```
+
+`tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, allow/block
+behaviour, CSV/JSON exporters, and the replay engine. The current suite reports **21 checks, 0 failures**.
+
+GitHub Actions runs the same compile/test/build steps on Windows.
+
+## What is implemented
+
+- **Replay first:** pcap/pcapng reader for Ethernet/IPv4/IPv6 → TCP/UDP/ICMP/HTTP; unsupported or fragmented
+  records are skipped, not fatal.
+- **Deterministic samples:** fixed timestamps and generation script; replay results are stable.
+- **Rule detection with evidence:** per-protocol flood thresholds, a 10-port scan rule, 5 s window, severity,
+  packet count, destination, ports, and a sample packet in every alert.
+- **Explicit response:** allowlist/ignore and block; block asks for confirmation and is not silent.
+- **Export:** packets and alerts to CSV/JSON via the File menu.
+- **UI states:** loading, empty/no-results, blocked/allowed states, and correct Start/Pause/Stop/Clear labels.
+- **Table safety:** the GUI shows the current capture; it does not load an unbounded live stream.
+
+## Architecture
+
+```
+capture/PcapReader.java          pcap/pcapng → Packet list
+capture/CaptureEngine.java       ingest/playback, listeners, counts
+security/ThreatDetector.java     thresholds, windows, alerts, allow/block
+security/ThreatAlert.java        alert + evidence payload
+model/*                          packet models and timestamps
+gui/MainWindow.java              Swing UI, file/export/actions
+gui/ExportUtil.java              CSV/JSON writers
+```
+
+Replay goes through `PcapReader` → `CaptureEngine.loadCapture` → `ThreatDetector` → GUI listeners. Detection
+and parsing are independent of Swing, so the smoke test can exercise them headlessly.
+
+## Measured results from this checkout
+
+- `normal.pcap`: 64 packets, 0 alerts.
+- `syn-flood.pcap`: 30 packets, 1 SYN flood alert (20 packets in 5 s).
+- `port-scan.pcap`: 14 packets, 1 port-scan alert (10 unique ports).
+- `web-dns.pcap`: 54 packets, 0 alerts.
+- `syn-flood.pcapng`: 30 packets, same alert.
+- Smoke test: 21 passed, 0 failed, including block/allow and export round-trips.
+
+These are results on the bundled synthetic samples, not a detection-rate benchmark on real traffic.
+
+## Limitations
+
+- **No live capture in this prototype.** Live capture needs Npcap/WinPcap and administrator rights on Windows;
+  replay was chosen as the reliable demo path. (The old simulation generator remains as a fallback.)
+- HTTP is parsed from the first data segment; TLS is not decrypted, and non-HTTP protocols get limited summaries.
+- No full dissector, packet reassembly, TLS decryption, SIEM export or AI/ML detection.
+- The detector is calibrated against these small synthetic samples; do not read it as a production false-positive
+  rate.
+- Alert/block state is in memory and resets when the app restarts.
+
+## Author
+
+Built as a Java/OOP portfolio project; see the repository for source and build details.

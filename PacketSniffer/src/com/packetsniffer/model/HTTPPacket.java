@@ -1,5 +1,7 @@
 package com.packetsniffer.model;
 
+import java.time.LocalDateTime;
+
 /**
  * Represents an HTTP packet — a TCP packet carrying HTTP application data.
  *
@@ -18,15 +20,29 @@ public class HTTPPacket extends TCPPacket {
     private final boolean isRequest; // true = HTTP request, false = HTTP response
 
     public HTTPPacket(int id, String sourceIP, String destinationIP,
-                      int packetSize, byte[] rawData,
-                      int sourcePort, int destinationPort,
-                      boolean syn, boolean ack, boolean fin, boolean rst,
-                      int sequenceNumber, int windowSize,
-                      HttpMethod method, String host, String path,
-                      int statusCode, boolean isRequest) {
-        super(id, sourceIP, destinationIP, packetSize, rawData,
-              sourcePort, destinationPort, syn, ack, fin, rst,
-              sequenceNumber, windowSize);
+                          int packetSize, byte[] rawData,
+                          int sourcePort, int destinationPort,
+                          boolean syn, boolean ack, boolean fin, boolean rst,
+                          int sequenceNumber, int windowSize,
+                          HttpMethod method, String host, String path,
+                          int statusCode, boolean isRequest) {
+            this(id, sourceIP, destinationIP, packetSize, rawData,
+                 sourcePort, destinationPort, syn, ack, fin, rst,
+                 sequenceNumber, windowSize, method, host, path,
+                 statusCode, isRequest, LocalDateTime.now());
+        }
+
+        public HTTPPacket(int id, String sourceIP, String destinationIP,
+                          int packetSize, byte[] rawData,
+                          int sourcePort, int destinationPort,
+                          boolean syn, boolean ack, boolean fin, boolean rst,
+                          int sequenceNumber, int windowSize,
+                          HttpMethod method, String host, String path,
+                          int statusCode, boolean isRequest,
+                          LocalDateTime timestamp) {
+            super(id, sourceIP, destinationIP, packetSize, rawData,
+                  sourcePort, destinationPort, syn, ack, fin, rst,
+                  sequenceNumber, windowSize, timestamp);
         this.method = method;
         this.host = host;
         this.path = path;

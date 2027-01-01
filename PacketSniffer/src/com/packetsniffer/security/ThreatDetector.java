@@ -37,8 +37,9 @@ public class ThreatDetector {
     private int timeWindowSeconds   = 5;   // Detection window in seconds
     private int maxPacketSize       = 1500;// MTU threshold (bytes)
 
-    // ── Blocked IP list ────────────────────────────────────────────────────
-    private final Set<String> blockedIPs = Collections.synchronizedSet(new HashSet<>());
+    // ── Blocked / allowed IP lists ────────────────────────────────────────────
+        private final Set<String> blockedIPs = Collections.synchronizedSet(new HashSet<>());
+        private final Set<String> allowedIPs = Collections.synchronizedSet(new HashSet<>());
 
     // ── Per-IP tracking ────────────────────────────────────────────────────
     private final Map<String, IpStats> ipStatsMap = new ConcurrentHashMap<>();
@@ -59,19 +60,19 @@ public class ThreatDetector {
         LocalDateTime windowStart = LocalDateTime.now();
 
         /** Reset all counters and start a new time window */
-        void reset() {
-            synCount  = 0;
-            udpCount  = 0;
-            icmpCount = 0;
-            httpCount = 0;
-            uniquePorts.clear();
-            windowStart = LocalDateTime.now();
-        }
+                void reset(LocalDateTime at) {
+                    synCount  = 0;
+                    udpCount  = 0;
+                    icmpCount = 0;
+                    httpCount = 0;
+                    uniquePorts.clear();
+                    windowStart = at;
+                }
 
-        /** Returns true if the current time window has expired */
-        boolean isWindowExpired(int windowSeconds) {
-            return ChronoUnit.SECONDS.between(windowStart, LocalDateTime.now()) >= windowSeconds;
-        }
+                /** Returns true if the current time window has expired */
+                boolean isWindowExpired(int windowSeconds, LocalDateTime at) {
+                    return ChronoUnit.SECONDS.between(windowStart, at) >= windowSeconds;
+                }
     }
 
     // ── Observer management ───────────────────────────────────────────────
@@ -92,135 +93,155 @@ public class ThreatDetector {
      * Returns true if the packet is safe, false if it should be blocked.
      */
     public boolean analyse(Packet packet) {
-        String srcIP = packet.getSourceIP();
+            String srcIP = packet.getSourceIP();
+            LocalDateTime at = packet.getTimestamp();
 
-        // Immediately drop packets from blocked IPs
-        if (blockedIPs.contains(srcIP)) {
-            return false; // blocked
+            // Respect allowlist entries: they are informational, never blocked.
+            if (allowedIPs.contains(srcIP)) return true;
+
+            // Immediately drop packets from blocked IPs
+            if (blockedIPs.contains(srcIP)) {
+                return false; // blocked
+            }
+
+            // Get or create per-IP stats
+            IpStats stats = ipStatsMap.computeIfAbsent(srcIP, k -> new IpStats());
+
+            // Reset window if expired
+            if (stats.isWindowExpired(timeWindowSeconds, at)) {
+                stats.reset(at);
+            }
+
+            // Run all detectors
+            checkOversizedPacket(packet);
+            checkIPSpoofing(packet);
+
+            if (packet instanceof TCPPacket tcp) {
+                checkSynFlood(tcp, stats, at);
+                checkPortScan(tcp, stats, srcIP, at);
+            } else if (packet instanceof UDPPacket udp) {
+                checkUdpFlood(udp, stats, srcIP, at);
+                checkPortScan(udp, stats, srcIP, at);
+            } else if (packet instanceof ICMPPacket icmp) {
+                checkIcmpFlood(icmp, stats, srcIP, at);
+            }
+
+            if (packet instanceof HTTPPacket http) {
+                checkHttpFlood(http, stats, srcIP, at);
+            }
+
+            // If IP was blocked during this analysis, return false
+            return !blockedIPs.contains(srcIP);
         }
-
-        // Get or create per-IP stats
-        IpStats stats = ipStatsMap.computeIfAbsent(srcIP, k -> new IpStats());
-
-        // Reset window if expired
-        if (stats.isWindowExpired(timeWindowSeconds)) {
-            stats.reset();
-        }
-
-        // Run all detectors
-        checkOversizedPacket(packet);
-        checkIPSpoofing(packet);
-
-        if (packet instanceof TCPPacket tcp) {
-            checkSynFlood(tcp, stats);
-            checkPortScan(tcp, stats, srcIP);
-        } else if (packet instanceof UDPPacket udp) {
-            checkUdpFlood(udp, stats, srcIP);
-            checkPortScan(udp.getDestinationPort(), stats, srcIP);
-        } else if (packet instanceof ICMPPacket icmp) {
-            checkIcmpFlood(icmp, stats, srcIP);
-        }
-
-        if (packet instanceof HTTPPacket http) {
-            checkHttpFlood(http, stats, srcIP);
-        }
-
-        // If IP was blocked during this analysis, return false
-        return !blockedIPs.contains(srcIP);
-    }
 
     // ── Individual detectors ──────────────────────────────────────────────
 
-    private void checkSynFlood(TCPPacket tcp, IpStats stats) {
-        if (!tcp.isSyn()) return;
-        stats.synCount++;
+    private void checkSynFlood(TCPPacket tcp, IpStats stats, LocalDateTime at) {
+            if (!tcp.isSyn()) return;
+            stats.synCount++;
 
-        if (stats.synCount >= synFloodThreshold) {
-            String srcIP = tcp.getSourceIP();
-            ThreatAlert alert = new ThreatAlert(
-                ThreatAlert.AttackType.SYN_FLOOD,
-                ThreatLevel.CRITICAL,
-                srcIP,
-                String.format("%d SYN packets in %ds window", stats.synCount, timeWindowSeconds),
-                tcp
-            );
-            blockIP(srcIP, alert);
-            stats.reset();
+            if (stats.synCount >= synFloodThreshold) {
+                String srcIP = tcp.getSourceIP();
+                ThreatAlert alert = new ThreatAlert(
+                    ThreatAlert.AttackType.SYN_FLOOD,
+                    ThreatLevel.CRITICAL,
+                    srcIP,
+                    String.format("%d SYN packets in %ds window", stats.synCount, timeWindowSeconds),
+                    stats.synCount, timeWindowSeconds,
+                    tcp.getDestinationIP(), tcp.getSourcePort(), tcp.getDestinationPort(),
+                    tcp
+                );
+                fireAlert(alert);
+                stats.reset(at);
+            }
         }
-    }
 
-    private void checkUdpFlood(UDPPacket udp, IpStats stats, String srcIP) {
-        stats.udpCount++;
+        private void checkUdpFlood(UDPPacket udp, IpStats stats, String srcIP, LocalDateTime at) {
+            stats.udpCount++;
 
-        if (stats.udpCount >= udpFloodThreshold) {
-            ThreatAlert alert = new ThreatAlert(
-                ThreatAlert.AttackType.UDP_FLOOD,
-                ThreatLevel.HIGH,
-                srcIP,
-                String.format("%d UDP packets in %ds window", stats.udpCount, timeWindowSeconds),
-                udp
-            );
-            blockIP(srcIP, alert);
-            stats.reset();
+            if (stats.udpCount >= udpFloodThreshold) {
+                ThreatAlert alert = new ThreatAlert(
+                    ThreatAlert.AttackType.UDP_FLOOD,
+                    ThreatLevel.HIGH,
+                    srcIP,
+                    String.format("%d UDP packets in %ds window", stats.udpCount, timeWindowSeconds),
+                    stats.udpCount, timeWindowSeconds,
+                    udp.getDestinationIP(), udp.getSourcePort(), udp.getDestinationPort(),
+                    udp
+                );
+                fireAlert(alert);
+                stats.reset(at);
+            }
         }
-    }
 
-    private void checkIcmpFlood(ICMPPacket icmp, IpStats stats, String srcIP) {
-        if (icmp.getIcmpType() != ICMPPacket.ICMPType.ECHO_REQUEST) return;
-        stats.icmpCount++;
+        private void checkIcmpFlood(ICMPPacket icmp, IpStats stats, String srcIP, LocalDateTime at) {
+            if (icmp.getIcmpType() != ICMPPacket.ICMPType.ECHO_REQUEST) return;
+            stats.icmpCount++;
 
-        if (stats.icmpCount >= icmpFloodThreshold) {
-            ThreatAlert alert = new ThreatAlert(
-                ThreatAlert.AttackType.ICMP_FLOOD,
-                ThreatLevel.HIGH,
-                srcIP,
-                String.format("%d ICMP Echo Requests in %ds window", stats.icmpCount, timeWindowSeconds),
-                icmp
-            );
-            blockIP(srcIP, alert);
-            stats.reset();
+            if (stats.icmpCount >= icmpFloodThreshold) {
+                ThreatAlert alert = new ThreatAlert(
+                    ThreatAlert.AttackType.ICMP_FLOOD,
+                    ThreatLevel.HIGH,
+                    srcIP,
+                    String.format("%d ICMP Echo Requests in %ds window", stats.icmpCount, timeWindowSeconds),
+                    stats.icmpCount, timeWindowSeconds,
+                    icmp.getDestinationIP(), -1, -1,
+                    icmp
+                );
+                fireAlert(alert);
+                stats.reset(at);
+            }
         }
-    }
 
-    private void checkHttpFlood(HTTPPacket http, IpStats stats, String srcIP) {
-        if (!http.isRequest()) return;
-        stats.httpCount++;
+        private void checkHttpFlood(HTTPPacket http, IpStats stats, String srcIP, LocalDateTime at) {
+            if (!http.isRequest()) return;
+            stats.httpCount++;
 
-        if (stats.httpCount >= httpFloodThreshold) {
-            ThreatAlert alert = new ThreatAlert(
-                ThreatAlert.AttackType.HTTP_FLOOD,
-                ThreatLevel.HIGH,
-                srcIP,
-                String.format("%d HTTP requests in %ds window", stats.httpCount, timeWindowSeconds),
-                http
-            );
-            blockIP(srcIP, alert);
-            stats.reset();
+            if (stats.httpCount >= httpFloodThreshold) {
+                ThreatAlert alert = new ThreatAlert(
+                    ThreatAlert.AttackType.HTTP_FLOOD,
+                    ThreatLevel.HIGH,
+                    srcIP,
+                    String.format("%d HTTP requests in %ds window", stats.httpCount, timeWindowSeconds),
+                    stats.httpCount, timeWindowSeconds,
+                    http.getDestinationIP(), http.getSourcePort(), http.getDestinationPort(),
+                    http
+                );
+                fireAlert(alert);
+                stats.reset(at);
+            }
         }
-    }
 
-    private void checkPortScan(TCPPacket tcp, IpStats stats, String srcIP) {
-        checkPortScan(tcp.getDestinationPort(), stats, srcIP);
-    }
+        private void checkPortScan(TCPPacket tcp, IpStats stats, String srcIP, LocalDateTime at) {
+                if (!tcp.isSyn()) return;
+                checkPortScan(tcp.getDestinationPort(), tcp.getSourcePort(), stats, srcIP, at, tcp);
+            }
 
-    private void checkPortScan(int destPort, IpStats stats, String srcIP) {
-        stats.uniquePorts.add(destPort);
+        private void checkPortScan(UDPPacket udp, IpStats stats, String srcIP, LocalDateTime at) {
+            checkPortScan(udp.getDestinationPort(), udp.getSourcePort(), stats, srcIP, at, udp);
+        }
 
-        if (stats.uniquePorts.size() >= portScanThreshold) {
-            // Raise alert but don't auto-block — port scans are suspicious, not always malicious
-            ThreatAlert alert = new ThreatAlert(
-                ThreatAlert.AttackType.PORT_SCAN,
-                ThreatLevel.MEDIUM,
-                srcIP,
-                String.format("%d unique ports probed in %ds window: %s",
+        private void checkPortScan(int destPort, int sourcePort, IpStats stats,
+                                  String srcIP, LocalDateTime at, Packet sample) {
+            stats.uniquePorts.add(destPort);
+
+            if (stats.uniquePorts.size() >= portScanThreshold) {
+                List<Integer> ports = new ArrayList<>(stats.uniquePorts);
+                Collections.sort(ports);
+                ThreatAlert alert = new ThreatAlert(
+                    ThreatAlert.AttackType.PORT_SCAN,
+                    ThreatLevel.MEDIUM,
+                    srcIP,
+                    String.format("%d unique ports probed in %ds window: %s",
+                        stats.uniquePorts.size(), timeWindowSeconds, ports),
                     stats.uniquePorts.size(), timeWindowSeconds,
-                    stats.uniquePorts.toString()),
-                null
-            );
-            fireAlert(alert);
-            stats.uniquePorts.clear(); // reset so we don't spam alerts
+                    sample.getDestinationIP(), sourcePort, destPort,
+                    sample
+                );
+                fireAlert(alert);
+                stats.uniquePorts.clear(); // reset so we don't spam alerts
+            }
         }
-    }
 
     private void checkOversizedPacket(Packet packet) {
         if (packet.getPacketSize() > maxPacketSize) {
@@ -250,30 +271,76 @@ public class ThreatDetector {
         }
     }
 
-    // ── Block management ──────────────────────────────────────────────────
+    // ── Block / allow management ──────────────────────────────────────────────
 
-    private void blockIP(String ip, ThreatAlert alert) {
-        blockedIPs.add(ip);
-        alert.markBlocked();
-        fireAlert(alert);
-    }
+        /**
+         * Blocks an IP only when explicitly requested by the UI. Alerts for that
+         * IP are marked blocked; packets from it are dropped by analyse().
+         */
+        public boolean blockIP(String ip) {
+            if (allowedIPs.contains(ip)) return false;
+            boolean added = blockedIPs.add(ip);
+            if (added) {
+                synchronized (alertHistory) {
+                    for (ThreatAlert alert : alertHistory) {
+                        if (ip.equals(alert.getSourceIP())) alert.markBlocked();
+                    }
+                }
+            }
+            return added;
+        }
 
-    public void unblockIP(String ip) {
-        blockedIPs.remove(ip);
-        ipStatsMap.remove(ip);
-    }
+        public void unblockIP(String ip) {
+                blockedIPs.remove(ip);
+                ipStatsMap.remove(ip);
+                synchronized (alertHistory) {
+                    for (ThreatAlert alert : alertHistory) {
+                        if (ip.equals(alert.getSourceIP())) alert.clearBlocked();
+                    }
+                }
+            }
 
-    public void unblockAll() {
-        blockedIPs.clear();
-        ipStatsMap.clear();
-    }
+            public void allowIP(String ip) {
+                allowedIPs.add(ip);
+                blockedIPs.remove(ip);
+                ipStatsMap.remove(ip);
+                synchronized (alertHistory) {
+                    for (ThreatAlert alert : alertHistory) {
+                        if (ip.equals(alert.getSourceIP())) alert.clearBlocked();
+                    }
+                }
+            }
 
-    // ── Getters ────────────────────────────────────────────────────────────
+        public void unallowIP(String ip) {
+            allowedIPs.remove(ip);
+        }
 
-    public Set<String> getBlockedIPs()          { return Collections.unmodifiableSet(blockedIPs); }
-    public List<ThreatAlert> getAlertHistory()  { return Collections.unmodifiableList(alertHistory); }
-    public int getAlertCount()                  { return alertHistory.size(); }
-    public int getBlockedCount()                { return blockedIPs.size(); }
+        public void clearAllowList() {
+            allowedIPs.clear();
+        }
+
+        public boolean isAllowed(String ip) {
+            return allowedIPs.contains(ip);
+        }
+
+        public void unblockAll() {
+                blockedIPs.clear();
+                ipStatsMap.clear();
+            }
+
+            public void clearAlerts() {
+                synchronized (alertHistory) {
+                    alertHistory.clear();
+                }
+            }
+
+        // ── Getters ────────────────────────────────────────────────────────────
+
+        public Set<String> getBlockedIPs()          { return Collections.unmodifiableSet(blockedIPs); }
+        public Set<String> getAllowedIPs()           { return Collections.unmodifiableSet(allowedIPs); }
+        public List<ThreatAlert> getAlertHistory()  { return Collections.unmodifiableList(alertHistory); }
+        public int getAlertCount()                  { return alertHistory.size(); }
+        public int getBlockedCount()                { return blockedIPs.size(); }
 
     // ── Threshold setters (for GUI controls) ──────────────────────────────
 
