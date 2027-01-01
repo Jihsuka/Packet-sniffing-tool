@@ -136,6 +136,10 @@ public class FilterFactory {
         return new SizeFilter(minSize, maxSize);
     }
 
+    public static Filterable byFlow(String sourceIP, String destinationIP, String protocol) {
+        return new FlowFilter(sourceIP, destinationIP, protocol);
+    }
+
     public static Filterable combined(List<Filterable> filters) {
         return new CompositeFilter(filters);
     }

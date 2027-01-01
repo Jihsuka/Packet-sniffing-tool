@@ -13,6 +13,8 @@ import com.packetsniffer.model.AttributionParser;
 import com.packetsniffer.model.ProcessAttributionEvent;
 import com.packetsniffer.model.HTTPPacket;
 import com.packetsniffer.model.DNSPacket;
+import com.packetsniffer.model.SourceFlow;
+import com.packetsniffer.model.SourceSummary;
 import com.packetsniffer.security.DetectorSettings;
 import com.packetsniffer.tools.CalibrationReport;
 import com.packetsniffer.tools.HeldOutEvaluation;
@@ -104,6 +106,25 @@ public class SmokeTest {
         String heldOut = HeldOutEvaluation.buildReport();
         check(heldOut.contains("TP: 3") && heldOut.contains("FP: 0") && heldOut.contains("FN: 0"),
             "held-out report has 3 TP / 0 FP / 0 FN");
+
+        SourceSummary synSummary = SourceSummary.from(syn);
+        check(synSummary.flows().size() == 1, "SYN flood has one observed flow");
+        SourceFlow synFlow = synSummary.flows().get(0);
+        check(synFlow.getPacketCount() == 30, "SYN flow counts 30 packets, got " + synFlow.getPacketCount());
+        check(synFlow.getSourceIP().equals("10.0.0.50"), "SYN flow source IP is 10.0.0.50");
+        check(synFlow.getDestinationIP().equals("192.168.1.100"), "SYN flow destination is 192.168.1.100");
+        check(synFlow.getSourcePortMin() == 40000 && synFlow.getSourcePortMax() == 40029,
+            "SYN flow source ports are 40000-40029");
+        check(synFlow.getDestinationPortMin() == 80 && synFlow.getDestinationPortMax() == 80,
+            "SYN flow destination port is 80");
+
+        SourceSummary scanSummary = SourceSummary.from(scan);
+        check(scanSummary.flows().size() == 1, "port scan has one observed source/destination flow");
+        SourceFlow scanFlow = scanSummary.flows().get(0);
+        check(scanFlow.getPacketCount() == 14, "port scan flow counts 14 packets");
+        check(scanFlow.getSourceIP().equals("10.0.0.77"), "port scan source is 10.0.0.77");
+        check(scanFlow.getDestinationPortMin() == 20 && scanFlow.getDestinationPortMax() == 33,
+            "port scan destination ports are 20-33");
 
         List<Packet> pcapng = PcapReader.read(Path.of("samples/syn-flood.pcapng"));
         check(pcapng.size() == syn.size(), "pcapng replay reads the same packet count");

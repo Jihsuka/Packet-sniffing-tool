@@ -66,6 +66,21 @@ public class GuidedDemoSmoke {
         if (alertTable.getRowCount() != 1) throw new IllegalStateException("expected 1 alert, got " + alertTable.getRowCount());
         if (packetTable.getRowCount() != 30) throw new IllegalStateException("expected 30 packets, got " + packetTable.getRowCount());
 
+        JTable sourceTable = (JTable) field(window, MainWindow.class, "sourceTable");
+        JButton filterFlowButton = (JButton) field(window, MainWindow.class, "filterFlowButton");
+        tabs.setSelectedIndex(3);
+        waitUntil(20000, () -> sourceTable.getRowCount() == 1, "Sources tab did not show one flow");
+        if (!"10.0.0.50".equals(sourceTable.getValueAt(0, 0)))
+            throw new IllegalStateException("unexpected source: " + sourceTable.getValueAt(0, 0));
+        sourceTable.setRowSelectionInterval(0, 0);
+        filterFlowButton.doClick();
+        waitUntil(20000, () -> packetTable.getRowCount() == 30,
+            "filtering to the observed flow did not show 30 packets");
+
+        Method clearFilter = MainWindow.class.getDeclaredMethod("onClearFilter");
+        clearFilter.setAccessible(true);
+        clearFilter.invoke(window);
+
         // Attribution example path
         Method demo2 = MainWindow.class.getDeclaredMethod("showGuidedDemo");
         demo2.setAccessible(true);
@@ -80,7 +95,7 @@ public class GuidedDemoSmoke {
         if (!text.contains("chrome.exe (PID 4242)")) throw new IllegalStateException("attribution not shown:\n" + text.substring(0, Math.min(1000, text.length())));
 
         window.dispose();
-        System.out.println("GUIDED DEMO OK: SYN alert/30 packets; attribution chrome.exe PID 4242");
+        System.out.println("GUIDED DEMO OK: SYN alert/30 packets; source flow/filter; attribution chrome.exe PID 4242");
         System.exit(0);
     }
 }

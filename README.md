@@ -13,6 +13,8 @@ walkthrough is in [`docs/demo.md`](docs/demo.md).
 
 ![Packet Sniffer Guided Demo dialog](docs/packet-sniffer-guided.png)
 
+![Packet Sniffer Sources tab with observed flow volume and flow table](docs/packet-sniffer-sources.png)
+
 Current-build screenshots; the demo is replay-only. See [`docs/demo-script.md`](docs/demo-script.md) for a timed walkthrough and the limits to state aloud.
 
 ## The product story
@@ -99,11 +101,12 @@ bash scripts/package.sh
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
   boundaries, DNS decoding, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI,
   case-bundle contents, detector-settings persistence, truncated-input handling, application/packet-type
-  classification, paired process-attribution matching, and the separate held-out boundary fixtures. The current suite reports **80 checks, 0 failures**.
+  classification, paired process-attribution matching, observed-flow grouping, and the separate held-out boundary fixtures. The current suite reports **90 checks, 0 failures**.
 - `scripts/package.sh` / `scripts/package.ps1` build `PacketSniffer.jar`; `java -jar PacketSniffer.jar --help`
   works. The jpackage app-image route is documented but not run here (no `jpackage` in this environment).
 - `scripts/test-gui.sh` / `scripts/test-gui.ps1` run the guided-demo GUI smoke (SYN alert/30 packets,
-  attribution `chrome.exe (PID 4242)`). It needs a desktop session; it is not part of the headless `test.sh`/CI.
+  source flow/filter, attribution `chrome.exe (PID 4242)`). It needs a desktop session; it is not part of
+  the headless `test.sh`/CI.
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 
@@ -124,6 +127,10 @@ GitHub Actions runs the same compile/test/build steps on Windows.
   `Packet Type` columns; the detail pane also shows the local app. HTTP Host, DNS query, and well-known
   ports drive the remote app; unknown ports are not guessed. Pcap replay has no process/PID metadata, so
   local app is explicitly marked unknown rather than fabricated.
+- **Observed flow view:** the new **Sources** tab groups packets by source IP, destination IP, and protocol.
+  It shows a top-6 bar visual and a flow table with packet counts, source/destination port ranges, first/last
+  timestamps, and byte totals. Selecting a flow and pressing **Filter packets to selected flow** applies an
+  exact flow filter to the packet table. Grouping is descriptive, not proof of intent or process ownership.
 - **Paired process attribution:** **File → Load Attribution Events...** loads a TSV connection log with
   start/end, PID, process/image, local/remote endpoints, protocol, and an optional VPN flag. The matcher
   joins packets to events by endpoint pair and time (either direction) and shows the owning process/PID/image.
@@ -157,6 +164,8 @@ security/ThreatDetector.java     thresholds, windows, alerts, allow/block
 security/ThreatAlert.java        alert + evidence payload
 security/DetectorSettings.java   threshold load/save
 model/ApplicationInfo.java       app/packet-type classification
+model/SourceFlow.java            aggregated observed flow / port ranges
+model/SourceSummary.java         packet grouping by source/destination/protocol
 model/ProcessAttributionEvent.java connection/process telemetry record
 model/AttributionParser.java      TSV attribution log reader
 model/AttributionMatcher.java     endpoint/time packet-to-process join
@@ -189,9 +198,14 @@ and parsing are independent of Swing, so the smoke test can exercise them headle
 - `udp-video.pcap`: 8 packets, 0 alerts.
 - `http-keepalive.pcap`: 12 packets, 0 alerts.
 - `edge.pcap`: 1 decoded IPv4 packet + 1 skipped ARP frame (skipped count visible).
+- Sources view on `syn-flood.pcap`: one observed flow `10.0.0.50 → 192.168.1.100` TCP, 30 packets,
+  source ports `40000-40029`, destination port `80`, 600 bytes.
+- Sources view on `port-scan.pcap`: one observed source `10.0.0.77` with 14 packets across destination
+  ports `20-33`.
 - Calibration: 3 TP / 0 FP / 0 FN on the 11-scenario labeled synthetic corpus (`docs/calibration-report.txt`).
 - Held-out boundary check: 3 TP / 0 FP / 0 FN on 7 separate fixtures (19/21 SYN, 9/11 scan ports, 29/31 UDP, plus a benign 50-packet capture), including below-threshold negatives (`docs/held-out-evaluation.txt`).
-- Smoke test: 80 passed, 0 failed, including block/allow, exports, CLI, case-bundle, attribution, and held-out checks.
+- Smoke test: 90 passed, 0 failed, including block/allow, exports, CLI, case-bundle, attribution,
+  observed-flow grouping, and held-out checks.
 
 These are results on the bundled synthetic samples, not a detection-rate benchmark on real traffic.
 

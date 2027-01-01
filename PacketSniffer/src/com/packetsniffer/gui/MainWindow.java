@@ -19,6 +19,8 @@ import java.awt.event.KeyEvent;
 import java.io.File;
 import java.io.IOException;
 import java.util.*;
+import java.time.format.DateTimeFormatter;
+import java.time.LocalDateTime;
 
 public class MainWindow extends JFrame {
 
@@ -39,6 +41,10 @@ public class MainWindow extends JFrame {
     //IP Addresses
     private JTable ipTable;
     private IPTableModel ipTableModel;
+    private JTable sourceTable;
+    private SourceTableModel sourceTableModel;
+    private SourceVisualPanel sourceVisual;
+    private JButton filterFlowButton;
 
     //Cybersecurity
     private JTable alertTable;
@@ -251,6 +257,10 @@ public class MainWindow extends JFrame {
         tabbedPane.addTab("  Packets  ",    buildPacketTab());
         tabbedPane.addTab("  IP Tracker  ", buildIPTrackerTab());
         tabbedPane.addTab("  Security  ",   buildSecurityTab());
+        tabbedPane.addTab("  Sources  ",    buildSourcesTab());
+        tabbedPane.addChangeListener(e -> {
+            if (tabbedPane.getSelectedIndex() == 3) refreshSources();
+        });
         return tabbedPane;
     }
 
@@ -321,6 +331,60 @@ public class MainWindow extends JFrame {
     }
 
     //IP
+
+    private JPanel buildSourcesTab() {
+        JPanel panel = new JPanel(new BorderLayout(6, 6));
+        panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        panel.setBackground(Color.WHITE);
+
+        JLabel desc = new JLabel(
+            "<html><b>Observed flows</b> — grouped by source IP, destination IP, and protocol. " +
+            "The source view uses all captured packets, independent of the packet filter. " +
+            "Click a flow, then choose <b>Filter packets to selected flow</b>. " +
+            "Grouping is descriptive; it does not prove intent or process ownership.</html>");
+        desc.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        desc.setBorder(BorderFactory.createEmptyBorder(0, 4, 8, 4));
+        panel.add(desc, BorderLayout.NORTH);
+
+        sourceTableModel = new SourceTableModel();
+        sourceTable = new JTable(sourceTableModel);
+        sourceTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        sourceTable.setRowHeight(24);
+        sourceTable.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        sourceTable.setAutoCreateRowSorter(true);
+        sourceTable.getTableHeader().setReorderingAllowed(false);
+        styleHeader(sourceTable);
+        sourceTable.setGridColor(new Color(200, 200, 200));
+        sourceTable.setShowGrid(true);
+
+        String[] sourceCols = {"Source IP", "Destination IP", "Proto", "Packets",
+            "Source ports", "Destination ports", "First", "Last", "Bytes"};
+        int[] sourceW = {145, 145, 70, 80, 145, 165, 105, 105, 110};
+        for (int i = 0; i < sourceW.length; i++)
+            sourceTable.getColumnModel().getColumn(i).setPreferredWidth(sourceW[i]);
+
+        sourceVisual = new SourceVisualPanel();
+        sourceVisual.setBorder(titled("Observed flow volume — top 6"));
+
+        JScrollPane tableScroll = new JScrollPane(sourceTable);
+        tableScroll.setBorder(titled("Flow table"));
+
+        JButton filterFlow = new JButton(" Filter packets to selected flow ");
+        filterFlowButton = filterFlow;
+        filterFlow.addActionListener(e -> onFilterSelectedFlow());
+        JPanel controls = new JPanel(new BorderLayout(8, 0));
+        controls.setOpaque(false);
+        controls.add(filterFlow, BorderLayout.WEST);
+        JLabel hint = new JLabel("<html><small>Top flows are sorted by packet count. Port ranges are min–max.</small></html>");
+        controls.add(hint, BorderLayout.EAST);
+
+        JPanel center = new JPanel(new BorderLayout(0, 6));
+        center.add(sourceVisual, BorderLayout.NORTH);
+        center.add(tableScroll, BorderLayout.CENTER);
+        panel.add(center, BorderLayout.CENTER);
+        panel.add(controls, BorderLayout.SOUTH);
+        return panel;
+    }
 
     private JPanel buildIPTrackerTab() {
         JPanel panel = new JPanel(new BorderLayout(6, 6));
@@ -716,6 +780,7 @@ public class MainWindow extends JFrame {
                     return;
                 }
                 engine.loadCapture(packets);
+                refreshSources();
                 tableModel.clear();
                 alertTableModel.clear();
                 ipTableModel.clear();
@@ -874,12 +939,14 @@ public class MainWindow extends JFrame {
 
         private void onStop() {
             engine.stop();
+            refreshSources();
             updateCaptureButtons();
             showPage(0);
         }
 
         private void onClear() {
             engine.clear();
+            refreshSources();
             tableModel.clear();
             alertTableModel.clear();
             ipTableModel.clear();
@@ -904,6 +971,32 @@ public class MainWindow extends JFrame {
         pageLabel.setText("Page " + (currentPage + 1) + "/" + pages + " • " + total + " packets");
         prevPage.setEnabled(currentPage > 0);
         nextPage.setEnabled(currentPage < pages - 1);
+    }
+
+    private void refreshSources() {
+        if (sourceTableModel == null || sourceVisual == null) return;
+        SourceSummary summary = SourceSummary.from(engine.getCapturedPackets());
+        sourceTableModel.setFlows(summary.flows());
+        sourceVisual.setFlows(summary.flows());
+        if (sourceTableModel.getFlowCount() == 0) sourceTable.clearSelection();
+    }
+
+    private void onFilterSelectedFlow() {
+        if (sourceTableModel == null) return;
+        int row = sourceTable.getSelectedRow();
+        if (row < 0) {
+            JOptionPane.showMessageDialog(this, "Select a flow in the Sources table first.",
+                "No flow selected", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        row = sourceTable.convertRowIndexToModel(row);
+        SourceFlow flow = sourceTableModel.getFlowAt(row);
+        engine.setFilter(FilterFactory.byFlow(
+            flow.getSourceIP(), flow.getDestinationIP(), flow.getProtocol()));
+        showPage(0);
+        setStatus("  Filtered to observed flow " + flow.getSourceIP() + " -> "
+            + flow.getDestinationIP() + " (" + flow.getProtocol() + ")",
+            new Color(80, 160, 220));
     }
 
     private void onApplyFilter() {
@@ -1146,6 +1239,126 @@ public class MainWindow extends JFrame {
 
 
     //Models
+    private static class SourceTableModel extends DefaultTableModel {
+        private static final String[] COLS = {
+            "Source IP", "Destination IP", "Proto", "Packets",
+            "Source ports", "Destination ports", "First", "Last", "Bytes"
+        };
+        private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm:ss.SSS");
+        private final java.util.List<SourceFlow> flows = new ArrayList<>();
+
+        public SourceTableModel() { super(COLS, 0); }
+
+        public void setFlows(java.util.List<SourceFlow> newFlows) {
+            flows.clear();
+            if (newFlows != null) flows.addAll(newFlows);
+            setRowCount(0);
+            for (SourceFlow flow : flows) {
+                addRow(new Object[]{
+                    flow.getSourceIP(), flow.getDestinationIP(), flow.getProtocol(),
+                    flow.getPacketCount(), flow.getSourcePortLabel(),
+                    flow.getDestinationPortLabel(), time(flow.getFirstTimestamp()),
+                    time(flow.getLastTimestamp()), String.format("%,d", flow.getTotalBytes())
+                });
+            }
+        }
+
+        public void clear() {
+            flows.clear();
+            setRowCount(0);
+        }
+
+        public int getFlowCount() { return flows.size(); }
+        public SourceFlow getFlowAt(int row) { return flows.get(row); }
+        public boolean isCellEditable(int r, int c) { return false; }
+
+        private static String time(LocalDateTime value) {
+            return value == null ? "—" : value.format(TIME);
+        }
+    }
+
+    private static class SourceVisualPanel extends JPanel {
+        private final java.util.List<SourceFlow> flows = new ArrayList<>();
+
+        SourceVisualPanel() {
+            setBackground(new Color(32, 32, 38));
+            setPreferredSize(new Dimension(0, 220));
+        }
+
+        public void setFlows(java.util.List<SourceFlow> newFlows) {
+            flows.clear();
+            if (newFlows != null) {
+                int limit = Math.min(6, newFlows.size());
+                for (int i = 0; i < limit; i++) flows.add(newFlows.get(i));
+            }
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (getWidth() <= 0 || getHeight() <= 0) return;
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            if (flows.isEmpty()) {
+                g2.setColor(new Color(190, 190, 200));
+                g2.setFont(new Font("SansSerif", Font.PLAIN, 13));
+                g2.drawString("Load or replay a capture to see observed flows.", 16, 34);
+                g2.dispose();
+                return;
+            }
+
+            g2.setFont(new Font("SansSerif", Font.PLAIN, 11));
+            FontMetrics metrics = g2.getFontMetrics();
+            int max = Math.max(1, flows.get(0).getPacketCount());
+            int top = 12, bottom = 8;
+            int rowHeight = Math.max(24, (getHeight() - top - bottom) / flows.size());
+            int labelWidth = Math.min(360, getWidth() / 3);
+            int barX = labelWidth + 18;
+            int barMax = Math.max(80, getWidth() - barX - 110);
+            for (int i = 0; i < flows.size(); i++) {
+                SourceFlow flow = flows.get(i);
+                int y = top + i * rowHeight;
+                String label = flow.getSourceIP() + " → " + flow.getDestinationIP()
+                    + "  (" + flow.getProtocol() + ")";
+                if (metrics.stringWidth(label) > labelWidth)
+                    label = truncate(metrics, label, labelWidth);
+                g2.setColor(new Color(210, 210, 220));
+                g2.drawString(label, 12, y + Math.max(12, rowHeight / 2));
+
+                int barH = Math.max(8, rowHeight - 14);
+                int barY = y + (rowHeight - barH) / 2;
+                int barW = Math.max(8, (int) Math.round(barMax
+                    * (double) flow.getPacketCount() / max));
+                g2.setColor(new Color(55, 55, 65));
+                g2.fillRoundRect(barX, barY, barMax, barH, 6, 6);
+                g2.setColor(protocolColor(flow.getProtocol()));
+                g2.fillRoundRect(barX, barY, Math.min(barMax, barW), barH, 6, 6);
+                g2.setColor(Color.WHITE);
+                g2.drawString(flow.getPacketCount() + " pkts",
+                    barX + barMax + 8, y + Math.max(12, rowHeight / 2));
+            }
+            g2.dispose();
+        }
+
+        private static Color protocolColor(String protocol) {
+            return switch (protocol) {
+                case "TCP", "HTTP" -> new Color(90, 160, 255);
+                case "UDP" -> new Color(255, 175, 70);
+                case "ICMP" -> new Color(255, 225, 90);
+                default -> new Color(180, 180, 190);
+            };
+        }
+
+        private static String truncate(FontMetrics metrics, String text, int maxWidth) {
+            if (metrics.stringWidth(text) <= maxWidth) return text;
+            String out = text;
+            while (out.length() > 0 && metrics.stringWidth(out + "…") > maxWidth)
+                out = out.substring(0, out.length() - 1);
+            return out + "…";
+        }
+    }
+
     private static class PacketTableModel extends DefaultTableModel {
         private final java.util.List<Packet> packets = new ArrayList<>();
         private static final String[] COLS = {
