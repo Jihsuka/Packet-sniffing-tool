@@ -265,7 +265,7 @@ public class MainWindow extends JFrame {
         packetTable.setGridColor(new Color(200, 200, 200));
         packetTable.setShowGrid(true);
 
-        int[] widths = {45, 90, 65, 125, 125, 60, 130, 120, 300};
+        int[] widths = {45, 90, 65, 125, 125, 60, 130, 190, 150, 300};
         for (int i = 0; i < widths.length; i++)
             packetTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         packetTable.getColumnModel().getColumn(0).setMaxWidth(55);
@@ -277,16 +277,16 @@ public class MainWindow extends JFrame {
         });
 
         JScrollPane tableScroll = new JScrollPane(packetTable);
-                tableScroll.setBorder(titled("Captured Packets  —  click a row to inspect"));
+                tableScroll.setBorder(titled("Captured Packets — app inferred from ports/DNS/HTTP; pcap replay has no process/PID"));
 
                 // The table header can be missed by some compositors; use an explicit
                 // column-header strip so the columns are always labelled.
                 packetTable.getTableHeader().setVisible(false);
-                JPanel columnHeader = new JPanel(new GridLayout(1, 9, 0, 0));
+                JPanel columnHeader = new JPanel(new GridLayout(1, 10, 0, 0));
                 columnHeader.setBackground(new Color(65, 65, 75));
                 columnHeader.setOpaque(true);
                 columnHeader.setPreferredSize(new Dimension(0, 28));
-                String[] headerLabels = {"#", "Time", "Proto", "Source IP", "Dest IP", "Size", "Geolocation", "Application", "Summary"};
+                String[] headerLabels = {"#", "Time", "Proto", "Source IP", "Dest IP", "Size", "Geolocation", "Remote App", "Packet Type", "Summary"};
                 for (int i = 0; i < headerLabels.length; i++) {
                     JLabel label = new JLabel(headerLabels[i], SwingConstants.CENTER);
                     label.setOpaque(true);
@@ -801,8 +801,14 @@ public class MainWindow extends JFrame {
 
     private void onPacketSelected() {
         int row = packetTable.getSelectedRow();
-        if (row >= 0 && row < tableModel.getPacketCount())
-            detailArea.setText(tableModel.getPacketAt(row).getDetailInfo());
+        if (row >= 0 && row < tableModel.getPacketCount()) {
+            Packet packet = tableModel.getPacketAt(row);
+            ApplicationInfo info = ApplicationInfo.from(packet);
+            detailArea.setText("Remote app : " + info.remoteApp()
+                + "\nLocal app  : " + info.localApp()
+                + "\nPacket type: " + info.packetType()
+                + "\n\n" + packet.getDetailInfo());
+        }
     }
 
     private void onUnblockSelected() {
@@ -993,17 +999,17 @@ public class MainWindow extends JFrame {
     private static class PacketTableModel extends DefaultTableModel {
         private final java.util.List<Packet> packets = new ArrayList<>();
         private static final String[] COLS = {
-            "#","Time","Proto","Source IP","Dest IP","Size","Geolocation","Application","Summary"
+            "#","Time","Proto","Source IP","Dest IP","Size","Geolocation","Remote App","Packet Type","Summary"
         };
         public PacketTableModel() { super(COLS, 0); }
 
         public void addPacket(Packet p) {
             packets.add(p);
+            ApplicationInfo info = ApplicationInfo.from(p);
             addRow(new Object[]{
                 p.getId(), p.getFormattedTime(), p.getProtocol(),
                 p.getSourceIP(), p.getDestinationIP(), p.getPacketSize(),
-                geoLookup(p.getSourceIP()),
-                appLookup(p),
+                geoLookup(p.getSourceIP()), info.remoteApp(), info.packetType(),
                 p.getSummary()
             });
         }

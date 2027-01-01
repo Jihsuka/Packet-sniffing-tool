@@ -7,6 +7,8 @@ import com.packetsniffer.model.TCPPacket;
 import com.packetsniffer.model.UDPPacket;
 import com.packetsniffer.security.ThreatAlert;
 import com.packetsniffer.security.ThreatDetector;
+import com.packetsniffer.model.ApplicationInfo;
+import com.packetsniffer.model.HTTPPacket;
 import com.packetsniffer.model.DNSPacket;
 import com.packetsniffer.security.DetectorSettings;
 import com.packetsniffer.tools.CalibrationReport;
@@ -186,6 +188,7 @@ public class SmokeTest {
                         "case bundle contains the view export and checksums");
                 }
 
+        checkApplicationInfo();
         checkMalformedInputs();
         checkDetectorSettingsRoundTrip();
         System.out.println("PASSED: " + passed + "  FAILED: " + failed);
@@ -210,6 +213,34 @@ public class SmokeTest {
 
     private static boolean noAlerts(String file) throws IOException {
         return alertsFor(file) == 0;
+    }
+
+    private static void checkApplicationInfo() throws IOException {
+        ApplicationInfo syn = ApplicationInfo.from(probe(1, LocalDateTime.now()));
+        check(syn.remoteApp().contains("HTTP / Web Browser"), "TCP app lookup maps port 80 to HTTP");
+        check(syn.packetType().equals("TCP SYN"), "TCP packet type includes SYN");
+        check(syn.localApp().contains("no process/PID"), "local app is explicitly unavailable in pcap replay");
+        ApplicationInfo udp = ApplicationInfo.from(udpProbe(2, LocalDateTime.now()));
+        check(udp.remoteApp().equals("Unknown App (UDP:53000)"), "unknown UDP port is not guessed");
+        check(udp.packetType().equals("UDP"), "UDP packet type");
+        List<Packet> httpPackets = PcapReader.read(Path.of("samples/http-keepalive.pcap"));
+        HTTPPacket http = httpPackets.stream().filter(p -> p instanceof HTTPPacket)
+            .map(p -> (HTTPPacket) p).findFirst().orElse(null);
+        check(http != null, "HTTP keep-alive sample contains an HTTP packet");
+        if (http != null) {
+            ApplicationInfo info = ApplicationInfo.from(http);
+            check(info.remoteApp().contains("HTTP / Web Browser"), "HTTP packet app includes web browser");
+            check(info.packetType().startsWith("HTTP "), "HTTP packet type includes method/status");
+        }
+        List<Packet> dnsPackets = PcapReader.read(Path.of("samples/web-dns.pcap"));
+        DNSPacket dns = dnsPackets.stream().filter(p -> p instanceof DNSPacket)
+            .map(p -> (DNSPacket) p).findFirst().orElse(null);
+        check(dns != null, "web/DNS sample contains a DNS packet");
+        if (dns != null) {
+            ApplicationInfo info = ApplicationInfo.from(dns);
+            check(info.remoteApp().contains("DNS / Resolver"), "DNS packet app includes resolver");
+            check(info.packetType().equals("DNS query") || info.packetType().equals("DNS response"), "DNS packet type");
+        }
     }
 
     private static void checkMalformedInputs() throws IOException {

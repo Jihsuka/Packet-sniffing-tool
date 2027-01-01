@@ -91,8 +91,8 @@ bash scripts/package.sh
 
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
   boundaries, DNS decoding, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI,
-  case-bundle contents, detector-settings persistence, and truncated-input handling. The current suite reports
-  **58 checks, 0 failures**.
+  case-bundle contents, detector-settings persistence, truncated-input handling, and application/packet-type
+  classification. The current suite reports **69 checks, 0 failures**.
 - `scripts/package.sh` / `scripts/package.ps1` build `PacketSniffer.jar`; `java -jar PacketSniffer.jar --help`
   works. The jpackage app-image route is documented but not run here (no `jpackage` in this environment).
 
@@ -111,6 +111,10 @@ GitHub Actions runs the same compile/test/build steps on Windows.
   the built-in defaults.
 - **DNS decoding:** DNS UDP messages become `DNSPacket` objects; the detail pane shows query/response,
   the query, and up to 10 A/AAAA/CNAME answers. They still count as UDP for flood rules.
+- **Application / packet-type view:** the packet table has `Remote App` and `Packet Type` columns; the detail
+  pane also shows the local app. HTTP Host, DNS query, and well-known ports drive the remote app; unknown
+  ports are not guessed. Pcap replay has no process/PID metadata, so local app is explicitly marked
+  unknown rather than fabricated.
 - **Explicit response:** allowlist/ignore and block; block asks for confirmation and is not silent.
 - **Export:** packets and alerts to CSV/JSON via the File menu, or through the headless CLI.
 - **UI states:** loading, empty/no-results, blocked/allowed states, and correct Start/Pause/Stop/Clear labels.
@@ -132,6 +136,7 @@ capture/CaptureEngine.java       ingest/playback, listeners, counts
 security/ThreatDetector.java     thresholds, windows, alerts, allow/block
 security/ThreatAlert.java        alert + evidence payload
 security/DetectorSettings.java   threshold load/save
+model/ApplicationInfo.java       app/packet-type classification
 model/*                          packet models and timestamps
 gui/MainWindow.java              Swing UI, file/export/actions
 gui/ExportUtil.java              CSV/JSON writers
@@ -174,6 +179,9 @@ These are results on the bundled synthetic samples, not a detection-rate benchma
   rate.
 - DNS decoding handles the common A/AAAA/CNAME answer types in one datagram; it does not reassemble fragmented
   DNS or parse every RR type.
+- Pcap/pcapng replay contains no OS process/PID data. The app is inferred from ports/HTTP Host/DNS query; the
+  local sending application is shown as unknown unless you use a capture that includes process metadata (not
+  supported by this reader).
 - Large-capture paging limits rendered rows, but the capture is still fully read into memory; load progress/cancel
   and streaming ingestion are not implemented.
 - Alert/block state is in memory and resets when the app restarts.
