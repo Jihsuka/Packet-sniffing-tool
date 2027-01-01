@@ -29,6 +29,7 @@ public class MainWindow extends JFrame {
     private File currentCaptureFile;
     private int currentSkipped;
     private java.util.List<String> currentSkippedReasons = new ArrayList<>();
+    private AttributionMatcher attributionMatcher = AttributionMatcher.empty();
 
     //Packets
     private JTable packetTable;
@@ -265,7 +266,7 @@ public class MainWindow extends JFrame {
         packetTable.setGridColor(new Color(200, 200, 200));
         packetTable.setShowGrid(true);
 
-        int[] widths = {45, 90, 65, 125, 125, 60, 130, 190, 150, 300};
+        int[] widths = {45, 90, 65, 125, 125, 60, 130, 190, 260, 150, 300};
         for (int i = 0; i < widths.length; i++)
             packetTable.getColumnModel().getColumn(i).setPreferredWidth(widths[i]);
         packetTable.getColumnModel().getColumn(0).setMaxWidth(55);
@@ -282,11 +283,11 @@ public class MainWindow extends JFrame {
                 // The table header can be missed by some compositors; use an explicit
                 // column-header strip so the columns are always labelled.
                 packetTable.getTableHeader().setVisible(false);
-                JPanel columnHeader = new JPanel(new GridLayout(1, 10, 0, 0));
+                JPanel columnHeader = new JPanel(new GridLayout(1, 11, 0, 0));
                 columnHeader.setBackground(new Color(65, 65, 75));
                 columnHeader.setOpaque(true);
                 columnHeader.setPreferredSize(new Dimension(0, 28));
-                String[] headerLabels = {"#", "Time", "Proto", "Source IP", "Dest IP", "Size", "Geolocation", "Remote App", "Packet Type", "Summary"};
+                String[] headerLabels = {"#", "Time", "Proto", "Source IP", "Dest IP", "Size", "Geolocation", "Remote App", "Process / Owning App", "Packet Type", "Summary"};
                 for (int i = 0; i < headerLabels.length; i++) {
                     JLabel label = new JLabel(headerLabels[i], SwingConstants.CENTER);
                     label.setOpaque(true);
@@ -519,6 +520,9 @@ public class MainWindow extends JFrame {
 
                 file.add(open);
         file.add(sample);
+        JMenuItem loadAttribution = new JMenuItem("Load Attribution Events...");
+        loadAttribution.addActionListener(e -> chooseAttributionFile());
+        file.add(loadAttribution);
         file.addSeparator();
         file.add(exportPacketsCsv);
         file.add(exportPacketsJson);
@@ -541,6 +545,31 @@ public class MainWindow extends JFrame {
         chooser.setFileFilter(new FileNameExtensionFilter("Packet captures (pcap/pcapng)", "pcap", "pcapng"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             loadCaptureFile(chooser.getSelectedFile());
+        }
+    }
+
+    private void chooseAttributionFile() {
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Load process attribution events");
+        chooser.setFileFilter(new FileNameExtensionFilter("Attribution logs (TSV)", "tsv", "txt"));
+        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            loadAttributionFile(chooser.getSelectedFile());
+        }
+    }
+
+    private void loadAttributionFile(File file) {
+        try {
+            java.util.List<ProcessAttributionEvent> events = AttributionParser.parse(file.toPath());
+            attributionMatcher = new AttributionMatcher(events);
+            tableModel.setMatcher(attributionMatcher);
+            if (engine.getTotalCaptured() > 0) showPage(currentPage);
+            setStatus("  Loaded " + events.size() + " attribution events" +
+                (engine.getTotalCaptured() == 0 ? " — load/play a capture to see process names" : ""),
+                new Color(80, 160, 220));
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, "Could not read attribution log:\n" + ex.getMessage(),
+                "Attribution load failed", JOptionPane.ERROR_MESSAGE);
+            setStatus("  Could not load attribution events", new Color(220, 80, 80));
         }
     }
 
@@ -804,9 +833,18 @@ public class MainWindow extends JFrame {
         if (row >= 0 && row < tableModel.getPacketCount()) {
             Packet packet = tableModel.getPacketAt(row);
             ApplicationInfo info = ApplicationInfo.from(packet);
-            detailArea.setText("Remote app : " + info.remoteApp()
-                + "\nLocal app  : " + info.localApp()
-                + "\nPacket type: " + info.packetType()
+            ProcessAttributionEvent attribute = attributionMatcher.match(packet);
+            String process = attribute == null
+                ? "unknown (no matching attribution event)"
+                : attribute.process() + " (PID " + attribute.pid() + ")";
+            String image = attribute == null || attribute.image() == null || attribute.image().isBlank()
+                ? "(none recorded)" : attribute.image();
+            detailArea.setText("Process     : " + process
+                + "\nImage       : " + image
+                + "\nAttribution : " + (attribute == null ? "none" : "attribution log")
+                + "\nRemote app  : " + info.remoteApp()
+                + "\nLocal app   : " + info.localApp()
+                + "\nPacket type : " + info.packetType()
                 + "\n\n" + packet.getDetailInfo());
         }
     }
@@ -999,17 +1037,25 @@ public class MainWindow extends JFrame {
     private static class PacketTableModel extends DefaultTableModel {
         private final java.util.List<Packet> packets = new ArrayList<>();
         private static final String[] COLS = {
-            "#","Time","Proto","Source IP","Dest IP","Size","Geolocation","Remote App","Packet Type","Summary"
+            "#","Time","Proto","Source IP","Dest IP","Size","Geolocation","Remote App","Process / Owning App","Packet Type","Summary"
         };
         public PacketTableModel() { super(COLS, 0); }
+
+        private AttributionMatcher matcher = AttributionMatcher.empty();
+
+        public void setMatcher(AttributionMatcher matcher) {
+            this.matcher = matcher == null ? AttributionMatcher.empty() : matcher;
+        }
 
         public void addPacket(Packet p) {
             packets.add(p);
             ApplicationInfo info = ApplicationInfo.from(p);
+            ProcessAttributionEvent attribute = matcher.match(p);
             addRow(new Object[]{
                 p.getId(), p.getFormattedTime(), p.getProtocol(),
                 p.getSourceIP(), p.getDestinationIP(), p.getPacketSize(),
-                geoLookup(p.getSourceIP()), info.remoteApp(), info.packetType(),
+                geoLookup(p.getSourceIP()), info.remoteApp(),
+                AttributionMatcher.describe(attribute), info.packetType(),
                 p.getSummary()
             });
         }

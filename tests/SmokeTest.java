@@ -8,6 +8,9 @@ import com.packetsniffer.model.UDPPacket;
 import com.packetsniffer.security.ThreatAlert;
 import com.packetsniffer.security.ThreatDetector;
 import com.packetsniffer.model.ApplicationInfo;
+import com.packetsniffer.model.AttributionMatcher;
+import com.packetsniffer.model.AttributionParser;
+import com.packetsniffer.model.ProcessAttributionEvent;
 import com.packetsniffer.model.HTTPPacket;
 import com.packetsniffer.model.DNSPacket;
 import com.packetsniffer.security.DetectorSettings;
@@ -188,6 +191,7 @@ public class SmokeTest {
                         "case bundle contains the view export and checksums");
                 }
 
+        checkAttribution();
         checkApplicationInfo();
         checkMalformedInputs();
         checkDetectorSettingsRoundTrip();
@@ -213,6 +217,36 @@ public class SmokeTest {
 
     private static boolean noAlerts(String file) throws IOException {
         return alertsFor(file) == 0;
+    }
+
+    private static void checkAttribution() throws IOException {
+        List<Packet> httpPackets = PcapReader.read(Path.of("samples/http-keepalive.pcap"));
+        TCPPacket clientAck = null;
+        for (Packet packet : httpPackets) {
+            if (packet instanceof TCPPacket tcp && tcp.getSourceIP().equals("192.168.1.100")
+                && tcp.getSourcePort() == 40000 && tcp.getDestinationIP().equals("151.101.1.140")
+                && tcp.getDestinationPort() == 80) { clientAck = tcp; break; }
+        }
+        check(clientAck != null, "HTTP sample has a client ACK packet for attribution");
+        AttributionMatcher matcher = new AttributionMatcher(
+            AttributionParser.parse(Path.of("samples/http-keepalive-attribution.tsv")));
+        ProcessAttributionEvent clientEvent = clientAck == null ? null : matcher.match(clientAck);
+        check(clientEvent != null && clientEvent.process().equals("chrome.exe"), "attribution matches client connection");
+        check(clientEvent != null && clientEvent.pid() == 4242, "attribution includes PID");
+        HTTPPacket response = httpPackets.stream().filter(p -> p instanceof HTTPPacket)
+            .map(p -> (HTTPPacket) p).findFirst().orElse(null);
+        ProcessAttributionEvent responseEvent = response == null ? null : matcher.match(response);
+        check(responseEvent != null && responseEvent.process().equals("chrome.exe"),
+            "attribution matches reverse-direction response");
+        TCPPacket unrelated = new TCPPacket(1, "10.0.0.50", "192.168.1.100", 60, new byte[60],
+            40000, 80, true, false, false, false, 1, 65535, LocalDateTime.of(2026, 1, 15, 11, 0, 0));
+        check(matcher.match(unrelated) == null, "attribution does not match outside the event window");
+        Path bad = Files.createTempFile("bad-attribution-", ".tsv");
+        Files.writeString(bad, "only-two fields\n", StandardCharsets.UTF_8);
+        boolean rejected = false;
+        try { AttributionParser.parse(bad); } catch (IOException expected) { rejected = true; }
+        check(rejected, "malformed attribution line is rejected");
+        Files.deleteIfExists(bad);
     }
 
     private static void checkApplicationInfo() throws IOException {

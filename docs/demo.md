@@ -9,7 +9,7 @@ An educational, replay-only prototype. It does not capture live traffic; use the
 ./scripts/test.sh
 ```
 
-Current suite: 69 checks, 0 failures. Build: `Build OK: out/`.
+Current suite: 75 checks, 0 failures. Build: `Build OK: out/`.
 
 ## Run the GUI
 
@@ -19,8 +19,12 @@ java -cp out com.packetsniffer.Main
 
 Load a sample from **File → Load Sample…**, or open a pcap/pcapng with **File → Open Capture…**.
 The table shows the capture size, skipped packets and reasons, and the page indicator (500 rows per page).
-Click a row to see **Remote app**, **Local app**, and **Packet type** before the protocol detail. Remote app
+Click a row to see **Remote app**, **Process / Owning App**, **Local app**, and **Packet type** before the protocol detail. Remote app
 uses ports/HTTP Host/DNS query; pcap replay has no process/PID, so local app is marked unknown.
+
+To try process attribution, load `samples/http-keepalive.pcap`, replay it, then choose **File → Load Attribution Events...**
+and select `samples/http-keepalive-attribution.tsv`. The table/detail should show `chrome.exe (PID 4242)` for the matched
+client/server packets. The log is synthetic; it demonstrates the correlation format, not real OS telemetry.
 
 ## Expected bundled scenarios
 

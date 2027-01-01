@@ -18,6 +18,10 @@ All samples are synthetic and deterministic; no live traffic or real personal da
 | `ipv6.pcap` | 6 | IPv6 TCP handshake/HTTP/UDP DNS | 0 alerts, 0 skipped |
 | `edge.pcap` | 2 | 1 IPv4 TCP packet + 1 ARP frame | 1 decoded, 1 skipped |
 
+`http-keepalive-attribution.tsv` is a synthetic process/connection correlation demo, not a capture: load it with
+`http-keepalive.pcap` via **File → Load Attribution Events...**. It shows how start/end, PID, process/image, endpoints,
+and protocol are joined to packets. It is not real OS telemetry.
+
 Start time is `2026-01-15 10:00:00` local time; the host is `192.168.1.100`; the attacker is `10.0.0.50`
 (SYN flood) or `10.0.0.77` (port scan). Generate/regenerate with:
 

@@ -26,9 +26,12 @@ implemented in this educational prototype.
   malformed/missing values fall back to defaults. The GUI saves on each threshold change.
 - **DNS decoding:** DNS UDP packets are `DNSPacket` instances and show query/response, query, and A/AAAA/CNAME
   answers in the detail pane; they still count as UDP for flood rules.
-- **Application/packet-type view:** table columns for `Remote App` and `Packet Type`, plus a detail header
-  showing remote app, local app, and packet type. Ports/HTTP Host/DNS query drive the remote app; pcap replay
+- **Application/packet-type view:** table columns for `Remote App`, `Process / Owning App`, and `Packet Type`, plus a detail header
+  showing process/image, remote app, local app, and packet type. Ports/HTTP Host/DNS query drive the remote app; pcap replay
   has no process/PID, so local app is marked unknown.
+- **Paired attribution:** **File → Load Attribution Events...** reads a TSV connection log and joins packets to PID/process/image
+  by endpoint pair and time (either direction). A synthetic `http-keepalive-attribution.tsv` demo is included; without a log,
+  process attribution is explicitly unknown.
 - **Packet detail panel** — click any packet to see full protocol-level breakdown
 - **Multi-criteria filtering** — filter by protocol, IP address, port number, or any combination
 - **Capture controls** — Start/Pause/Resume/Stop/Clear with adjustable replay speed (1–20 packets/sec)
