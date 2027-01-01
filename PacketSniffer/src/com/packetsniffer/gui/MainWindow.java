@@ -235,10 +235,31 @@ public class MainWindow extends JFrame {
         });
 
         JScrollPane tableScroll = new JScrollPane(packetTable);
-        tableScroll.setBorder(titled("Captured Packets  —  click a row to inspect"));
+                tableScroll.setBorder(titled("Captured Packets  —  click a row to inspect"));
 
-        detailArea = new JTextArea();
-        detailArea.setEditable(false);
+                // The table header can be missed by some compositors; use an explicit
+                // column-header strip so the columns are always labelled.
+                packetTable.getTableHeader().setVisible(false);
+                JPanel columnHeader = new JPanel(new GridLayout(1, 9, 0, 0));
+                columnHeader.setBackground(new Color(65, 65, 75));
+                columnHeader.setOpaque(true);
+                columnHeader.setPreferredSize(new Dimension(0, 28));
+                String[] headerLabels = {"#", "Time", "Proto", "Source IP", "Dest IP", "Size", "Geolocation", "Application", "Summary"};
+                for (int i = 0; i < headerLabels.length; i++) {
+                    JLabel label = new JLabel(headerLabels[i], SwingConstants.CENTER);
+                    label.setOpaque(true);
+                    label.setBackground(new Color(65, 65, 75));
+                    label.setForeground(Color.WHITE);
+                    label.setFont(new Font("SansSerif", Font.BOLD, 12));
+                    label.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+                    columnHeader.add(label);
+                }
+                JPanel tableWrapper = new JPanel(new BorderLayout());
+        tableWrapper.add(columnHeader, BorderLayout.NORTH);
+        tableWrapper.add(tableScroll, BorderLayout.CENTER);
+
+                JTextArea detailArea = new JTextArea();
+                detailArea.setEditable(false);
         detailArea.setFont(new Font("Monospaced", Font.PLAIN, 13));
         detailArea.setBackground(new Color(28, 28, 32));
         detailArea.setForeground(new Color(160, 220, 160));
@@ -249,7 +270,7 @@ public class MainWindow extends JFrame {
         detailScroll.setBorder(titled("Packet Detail Inspector"));
         detailScroll.setPreferredSize(new Dimension(0, 210));
 
-        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableScroll, detailScroll);
+        JSplitPane split = new JSplitPane(JSplitPane.VERTICAL_SPLIT, tableWrapper, detailScroll);
         split.setResizeWeight(0.72);
         split.setDividerSize(6);
         return split;
@@ -602,12 +623,16 @@ public class MainWindow extends JFrame {
     }
 
     private void styleHeader(JTable t) {
-        JTableHeader h = t.getTableHeader();
-        h.setBackground(new Color(65, 65, 75));
-        h.setForeground(Color.WHITE);
-        h.setFont(new Font("SansSerif", Font.BOLD, 12));
-        h.setReorderingAllowed(false);
-    }
+            JTableHeader h = t.getTableHeader();
+            h.setOpaque(true);
+            h.setVisible(true);
+            h.setBackground(new Color(65, 65, 75));
+            h.setForeground(Color.WHITE);
+            h.setFont(new Font("SansSerif", Font.BOLD, 12));
+            h.setReorderingAllowed(false);
+            h.setPreferredSize(new Dimension(0, 28));
+            h.repaint();
+        }
 
     private Border titled(String title) {
         return BorderFactory.createTitledBorder(
