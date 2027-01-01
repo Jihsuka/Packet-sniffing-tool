@@ -57,6 +57,10 @@ Requirements: Java 17+ and `javac`/`java`. There are no third-party dependencies
 
 # run
 java -cp out com.packetsniffer.Main
+
+# headless replay (same detector/export path, no Swing)
+java -cp out com.packetsniffer.cli.ReplayCli \
+  --capture samples/syn-flood.pcap --out cli-out
 ```
 
 On Windows PowerShell:
@@ -67,8 +71,9 @@ pwsh -File scripts/test.ps1
 java -cp out com.packetsniffer.Main
 ```
 
-- `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, allow/block
-  behaviour, CSV/JSON exporters, and the replay engine. The current suite reports **33 checks, 0 failures**.
+- `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
+  boundaries, allow/block behaviour, CSV/JSON exporters, the replay engine, and the headless CLI. The
+  current suite reports **37 checks, 0 failures**.
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 
@@ -81,9 +86,11 @@ GitHub Actions runs the same compile/test/build steps on Windows.
 - **Rule detection with evidence:** per-protocol flood thresholds (SYN/UDP/ICMP/HTTP), a 10-port scan rule,
   5 s window, severity, packet count, destination, ports, and a sample packet in every alert.
 - **Explicit response:** allowlist/ignore and block; block asks for confirmation and is not silent.
-- **Export:** packets and alerts to CSV/JSON via the File menu.
+- **Export:** packets and alerts to CSV/JSON via the File menu, or through the headless CLI.
 - **UI states:** loading, empty/no-results, blocked/allowed states, and correct Start/Pause/Stop/Clear labels.
 - **Table safety:** the GUI shows the current capture; it does not load an unbounded live stream.
+- **Headless replay:** `com.packetsniffer.cli.ReplayCli` loads a capture, runs the detector, and writes
+  `packets.csv/json`, `alerts.csv/json`, and a deterministic `summary.txt` without starting Swing.
 
 ## Architecture
 

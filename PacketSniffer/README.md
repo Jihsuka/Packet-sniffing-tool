@@ -13,6 +13,8 @@ implemented in this educational prototype.
   Skipped frames are counted and shown in the status/detail pane.
 - **Live packet capture simulation** — TCP, UDP, ICMP and HTTP packets generated in real time as a fallback
 - **Colour-coded packet table** — each protocol has its own highlight colour for instant identification
+- **Headless replay/CLI:** run `com.packetsniffer.cli.ReplayCli` with `--capture` and `--out` to produce
+  packets/alerts CSV+JSON and a summary without starting Swing.
 - **Packet detail panel** — click any packet to see full protocol-level breakdown
 - **Multi-criteria filtering** — filter by protocol, IP address, port number, or any combination
 - **Capture controls** — Start/Pause/Resume/Stop/Clear with adjustable replay speed (1–20 packets/sec)

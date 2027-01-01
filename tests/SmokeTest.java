@@ -1,5 +1,6 @@
 import com.packetsniffer.capture.CaptureEngine;
 import com.packetsniffer.capture.PcapReader;
+import com.packetsniffer.cli.ReplayCli;
 import com.packetsniffer.gui.ExportUtil;
 import com.packetsniffer.model.Packet;
 import com.packetsniffer.model.TCPPacket;
@@ -134,9 +135,20 @@ public class SmokeTest {
         Thread.sleep(2500);
         engine.stop();
         check(engine.getTotalCaptured() > 20, "replay engine captured packets");
-        check(engine.getThreatDetector().getAlertCount() == 1, "replay engine detected the SYN flood");
+                check(engine.getThreatDetector().getAlertCount() == 1, "replay engine detected the SYN flood");
 
-        System.out.println("PASSED: " + passed + "  FAILED: " + failed);
+        Path cliOut = Files.createTempDirectory("packet-cli-");
+        int cliExit = ReplayCli.run(new String[]{
+            "--capture", "samples/syn-flood.pcap", "--out", cliOut.toString()});
+        check(cliExit == 0, "headless CLI exits 0, got " + cliExit);
+        check(Files.exists(cliOut.resolve("packets.csv")) && Files.exists(cliOut.resolve("alerts.csv")),
+            "headless CLI writes CSV exports");
+        check(Files.exists(cliOut.resolve("packets.json")) && Files.exists(cliOut.resolve("alerts.json")),
+            "headless CLI writes JSON exports");
+        String cliSummary = Files.readString(cliOut.resolve("summary.txt"), StandardCharsets.UTF_8);
+        check(cliSummary.contains("Alerts: 1") && cliSummary.contains("20 packet(s)"),
+            "headless CLI summary has one alert with evidence");
+
         if (failed > 0) System.exit(1);
     }
 
