@@ -155,6 +155,79 @@ def port_scan():
     write_pcap("port-scan.pcap", packets)
 
 
+def local_traffic():
+    packets = []
+    t = START
+    def add(dt, pkt):
+        packets.append((dt, pkt))
+
+    add(t, ether(LOCAL_MAC, LOCAL_MAC, 0x0800,
+        ip("127.0.0.1", "127.0.0.1", 6, tcp(40000, 80, 0x02))))
+    add(t + timedelta(milliseconds=20), ether(LOCAL_MAC, LOCAL_MAC, 0x0800,
+        ip("127.0.0.1", "127.0.0.1", 6, tcp(80, 40000, 0x12))))
+    add(t + timedelta(milliseconds=40), ether(LOCAL_MAC, LOCAL_MAC, 0x0800,
+        ip("127.0.0.1", "127.0.0.1", 6, tcp(40000, 80, 0x10))))
+    add(t + timedelta(milliseconds=60), ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+        ip("169.254.1.10", "169.254.1.20", 17, udp(50000, 53, b"L" * 16))))
+    add(t + timedelta(milliseconds=80), ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+        ip("10.0.0.5", "192.168.1.100", 6, tcp(41000, 22, 0x02))))
+    add(t + timedelta(milliseconds=100), ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+        ip("10.0.0.5", "192.168.1.100", 6, tcp(22, 41000, 0x12))))
+    add(t + timedelta(milliseconds=120), ether6(LOCAL_MAC, REMOTE_MAC,
+        ip6("2001:db8::100", "2001:db8::10", 6, tcp(42000, 443, 0x02))))
+    write_pcap("local-traffic.pcap", packets)
+
+
+def dhcp_mdns():
+    packets = []
+    t = START
+    for i in range(6):
+        packets.append((t + timedelta(milliseconds=100 * i),
+            ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                ip(LOCAL, "255.255.255.255", 17, udp(68, 67, b"D" * 20)))))
+    for i in range(6):
+        packets.append((t + timedelta(milliseconds=200 + 100 * i),
+            ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                ip(LOCAL, "224.0.0.251", 17, udp(5353, 5353, b"M" * 20)))))
+    write_pcap("dhcp-mdns.pcap", packets)
+
+
+def ssh_admin():
+    packets = []
+    t = START
+    for i in range(4):
+        packets.append((t + timedelta(milliseconds=100 * i),
+            ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                ip(LOCAL, "10.0.0.20", 6, tcp(40000 + i, 22, 0x02)))))
+        packets.append((t + timedelta(milliseconds=120 + 100 * i),
+            ether(REMOTE_MAC, LOCAL_MAC, 0x0800,
+                ip("10.0.0.20", LOCAL, 6, tcp(22, 40000 + i, 0x12)))))
+    write_pcap("ssh-admin.pcap", packets)
+
+
+def udp_video():
+    packets = []
+    t = START
+    for i in range(8):
+        packets.append((t + timedelta(milliseconds=100 * i),
+            ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                ip(LOCAL, "10.0.0.30", 17, udp(40000 + i, 4000 + i, b"V" * 64)))))
+    write_pcap("udp-video.pcap", packets)
+
+
+def http_keepalive():
+    packets = []
+    t = START
+    for i in range(6):
+        packets.append((t + timedelta(milliseconds=100 * i),
+            ether(LOCAL_MAC, REMOTE_MAC, 0x0800,
+                ip(LOCAL, "151.101.1.140", 6, http_request("example.com", "/", 40000 + i)))))
+        packets.append((t + timedelta(milliseconds=120 + 100 * i),
+            ether(REMOTE_MAC, LOCAL_MAC, 0x0800,
+                ip("151.101.1.140", LOCAL, 6, http_response("example.com", 40000 + i)))))
+    write_pcap("http-keepalive.pcap", packets)
+
+
 def udp_flood():
     packets = []
     t = START
@@ -226,6 +299,11 @@ if __name__ == "__main__":
     syn_flood()
     port_scan()
     web_dns()
+    local_traffic()
+    dhcp_mdns()
+    ssh_admin()
+    udp_video()
+    http_keepalive()
     udp_flood()
     ipv6()
     edge()

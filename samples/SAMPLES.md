@@ -9,6 +9,11 @@ All samples are synthetic and deterministic; no live traffic or real personal da
 | `port-scan.pcap` | 14 | 14 SYNs to ports 20–33 from `10.0.0.77` | 1 port-scan alert |
 | `web-dns.pcap` | 54 | HTTP request/response pairs plus DNS queries | 0 alerts |
 | `udp-flood.pcap` | 40 | 40 UDP packets from `10.0.0.50` | 1 UDP flood alert (30 count) |
+| `local-traffic.pcap` | 7 | Loopback, link-local, private, and IPv6 control traffic | 0 alerts |
+| `dhcp-mdns.pcap` | 12 | DHCP broadcast and mDNS multicast UDP | 0 alerts |
+| `ssh-admin.pcap` | 8 | Four SSH-style TCP sessions | 0 alerts |
+| `udp-video.pcap` | 8 | Eight UDP flows to one destination | 0 alerts |
+| `http-keepalive.pcap` | 12 | Six HTTP request/response pairs | 0 alerts |
 | `syn-flood.pcapng` | 30 | Same SYN flood in pcapng format | pcapng reads 30 packets; 1 alert |
 | `ipv6.pcap` | 6 | IPv6 TCP handshake/HTTP/UDP DNS | 0 alerts, 0 skipped |
 | `edge.pcap` | 2 | 1 IPv4 TCP packet + 1 ARP frame | 1 decoded, 1 skipped |

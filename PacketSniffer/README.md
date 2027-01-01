@@ -18,6 +18,8 @@ implemented in this educational prototype.
   the capture, exports, summary, and SHA-256 checksums.
 - **Case bundles:** GUI **File → Export Case Bundle ZIP...** includes the capture, full/filtered packet
   exports, alert exports, summary, and checksums.
+- **Calibration:** 11 labeled synthetic scenarios with `com.packetsniffer.tools.CalibrationReport`
+  (3 TP / 0 FP / 0 FN on this checkout); the report is in `docs/calibration-report.txt`.
 - **Packet detail panel** — click any packet to see full protocol-level breakdown
 - **Multi-criteria filtering** — filter by protocol, IP address, port number, or any combination
 - **Capture controls** — Start/Pause/Resume/Stop/Clear with adjustable replay speed (1–20 packets/sec)

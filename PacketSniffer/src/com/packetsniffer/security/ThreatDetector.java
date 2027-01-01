@@ -257,19 +257,21 @@ public class ThreatDetector {
     }
 
     private void checkIPSpoofing(Packet packet) {
-        String src = packet.getSourceIP();
-        // Flag if source IP is a loopback or link-local address on non-local traffic
-        if (src.startsWith("127.") || src.startsWith("169.254.") || src.equals("0.0.0.0")) {
-            ThreatAlert alert = new ThreatAlert(
-                ThreatAlert.AttackType.IP_SPOOFING,
-                ThreatLevel.MEDIUM,
-                src,
-                "Source IP is reserved/loopback — possible spoofed packet",
-                packet
-            );
-            fireAlert(alert);
+            String src = packet.getSourceIP();
+            // Replay has no interface/routing context. Loopback, link-local and
+            // private addresses are ordinary in captures, so do not call them spoofed.
+            // Only 0.0.0.0 is a suspicious reserved source in this educational detector.
+            if (src.equals("0.0.0.0")) {
+                ThreatAlert alert = new ThreatAlert(
+                    ThreatAlert.AttackType.IP_SPOOFING,
+                    ThreatLevel.MEDIUM,
+                    src,
+                    "Source IP is unspecified (0.0.0.0) — possible spoofed packet",
+                    packet
+                );
+                fireAlert(alert);
+            }
         }
-    }
 
     // ── Block / allow management ──────────────────────────────────────────────
 

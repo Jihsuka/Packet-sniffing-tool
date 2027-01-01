@@ -7,8 +7,10 @@ import com.packetsniffer.model.TCPPacket;
 import com.packetsniffer.model.UDPPacket;
 import com.packetsniffer.security.ThreatAlert;
 import com.packetsniffer.security.ThreatDetector;
+import com.packetsniffer.tools.CalibrationReport;
 
 import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -75,6 +77,16 @@ public class SmokeTest {
         ThreatDetector webDetector = new Detector();
         for (Packet p : web) webDetector.analyse(p);
         check(webDetector.getAlertCount() == 0, "web/DNS sample has no alerts");
+
+        check(noAlerts("samples/local-traffic.pcap"), "loopback/link-local/private sample has no false-positive alert");
+        check(noAlerts("samples/dhcp-mdns.pcap"), "DHCP/mDNS sample has no alerts");
+        check(noAlerts("samples/ssh-admin.pcap"), "SSH/admin sample has no alerts");
+        check(noAlerts("samples/udp-video.pcap"), "UDP video sample has no alerts");
+        check(noAlerts("samples/http-keepalive.pcap"), "HTTP keep-alive sample has no alerts");
+
+        String calibration = CalibrationReport.buildReport();
+        check(calibration.contains("TP: 3") && calibration.contains("FP: 0") && calibration.contains("FN: 0"),
+            "calibration report has 3 TP / 0 FP / 0 FN");
 
         List<Packet> pcapng = PcapReader.read(Path.of("samples/syn-flood.pcapng"));
         check(pcapng.size() == syn.size(), "pcapng replay reads the same packet count");
@@ -180,6 +192,16 @@ public class SmokeTest {
     private static UDPPacket udpProbe(int id, LocalDateTime timestamp) {
         return new UDPPacket(id, "10.0.0.50", "192.168.1.100", 100, new byte[100],
             50000, 53000, 0, timestamp);
+    }
+
+    private static int alertsFor(String file) throws IOException {
+        ThreatDetector detector = new Detector();
+        for (Packet packet : PcapReader.read(Path.of(file))) detector.analyse(packet);
+        return detector.getAlertCount();
+    }
+
+    private static boolean noAlerts(String file) throws IOException {
+        return alertsFor(file) == 0;
     }
 
     private static final class Detector extends ThreatDetector {

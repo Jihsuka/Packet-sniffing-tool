@@ -1,0 +1,17 @@
+Calibration report (bundled synthetic samples)
+===============================================
+scenario,packets,alerts,first_alert,result
+samples/normal.pcap,64,0,NONE,ok
+samples/local-traffic.pcap,7,0,NONE,ok
+samples/dhcp-mdns.pcap,12,0,NONE,ok
+samples/ssh-admin.pcap,8,0,NONE,ok
+samples/udp-video.pcap,8,0,NONE,ok
+samples/http-keepalive.pcap,12,0,NONE,ok
+samples/web-dns.pcap,54,0,NONE,ok
+samples/ipv6.pcap,6,0,NONE,ok
+samples/syn-flood.pcap,30,1,SYN_FLOOD,TP
+samples/port-scan.pcap,14,1,PORT_SCAN,TP
+samples/udp-flood.pcap,40,1,UDP_FLOOD,TP
+
+TP: 3  FP: 0  FN: 0
+Note: synthetic labeled samples; this is not a real-traffic detection-rate benchmark.

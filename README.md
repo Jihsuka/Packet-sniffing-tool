@@ -24,8 +24,8 @@ evidence, and export a report.
 5. Use **Block Selected** (with confirmation) or **Allow Selected** for the source IP.
 6. Use **File → Export …** to save packets or alerts as CSV/JSON.
 
-The app starts in simulation mode so it can run without a capture. **Load Sample…** is the replay path;
-the four bundled captures are synthetic but realistic and anonymised.
+the app starts in simulation mode so it can run without a capture. **Load Sample…** is the replay path;
+the bundled captures are synthetic but realistic and anonymised.
 
 ## Sample captures
 
@@ -38,6 +38,11 @@ the four bundled captures are synthetic but realistic and anonymised.
 | `samples/udp-flood.pcap` | 40 | 1 UDP flood alert from `10.0.0.50` (30-packet count) |
 | `samples/syn-flood.pcapng` | 30 | pcapng support check; same 30 packets |
 | `samples/ipv6.pcap` | 6 | IPv6 TCP/UDP traffic; 0 alerts, 0 skipped |
+| `samples/local-traffic.pcap` | 7 | Loopback/link-local/private/IPv6 control; 0 alerts |
+| `samples/dhcp-mdns.pcap` | 12 | DHCP/mDNS UDP control; 0 alerts |
+| `samples/ssh-admin.pcap` | 8 | SSH/admin TCP control; 0 alerts |
+| `samples/udp-video.pcap` | 8 | Multi-flow UDP video control; 0 alerts |
+| `samples/http-keepalive.pcap` | 12 | HTTP keep-alive control; 0 alerts |
 | `samples/edge.pcap` | 2 | Test fixture: 1 IPv4 TCP packet + 1 ARP frame; 1 skipped packet |
 
 `tools/make_samples.py` regenerates the pcap files deterministically. The pcapng file is the same SYN-flood
@@ -61,6 +66,9 @@ java -cp out com.packetsniffer.Main
 # headless replay (same detector/export path, no Swing)
 java -cp out com.packetsniffer.cli.ReplayCli \
   --capture samples/syn-flood.pcap --out cli-out --bundle cli-out/case.zip
+
+# labeled calibration report
+java -cp out com.packetsniffer.tools.CalibrationReport
 ```
 
 On Windows PowerShell:
@@ -73,7 +81,7 @@ java -cp out com.packetsniffer.Main
 
 - `tests/SmokeTest.java` covers replay parsing (pcap and pcapng), the SYN/port-scan detectors, UDP flood
   boundaries, allow/block behaviour, CSV/JSON exporters, the replay engine, the headless CLI, and
-    case-bundle contents. The current suite reports **42 checks, 0 failures**.
+    case-bundle contents. The current suite reports **48 checks, 0 failures**.
 
 GitHub Actions runs the same compile/test/build steps on Windows.
 
@@ -104,6 +112,9 @@ security/ThreatAlert.java        alert + evidence payload
 model/*                          packet models and timestamps
 gui/MainWindow.java              Swing UI, file/export/actions
 gui/ExportUtil.java              CSV/JSON writers
+gui/CaseBundle.java              ZIP evidence bundle + SHA-256
+cli/ReplayCli.java               headless replay/export
+tools/CalibrationReport.java      labeled TP/FP/FN report
 ```
 
 Replay goes through `PcapReader` → `CaptureEngine.loadCapture` → `ThreatDetector` → GUI listeners. Detection
@@ -118,8 +129,14 @@ and parsing are independent of Swing, so the smoke test can exercise them headle
 - `udp-flood.pcap`: 40 packets, 1 UDP flood alert (30-packet count).
 - `syn-flood.pcapng`: 30 packets, same alert.
 - `ipv6.pcap`: 6 IPv6 TCP/UDP packets, 0 alerts, 0 skipped.
+- `local-traffic.pcap`: 7 packets, 0 alerts after the loopback/link-local spoofing false-positive fix.
+- `dhcp-mdns.pcap`: 12 packets, 0 alerts.
+- `ssh-admin.pcap`: 8 packets, 0 alerts.
+- `udp-video.pcap`: 8 packets, 0 alerts.
+- `http-keepalive.pcap`: 12 packets, 0 alerts.
 - `edge.pcap`: 1 decoded IPv4 packet + 1 skipped ARP frame (skipped count visible).
-- Smoke test: 33 passed, 0 failed, including block/allow and export round-trips.
+- Calibration: 3 TP / 0 FP / 0 FN on the labeled synthetic corpus (`docs/calibration-report.txt`).
+- Smoke test: 48 passed, 0 failed, including block/allow, exports, CLI, and case-bundle checks.
 
 These are results on the bundled synthetic samples, not a detection-rate benchmark on real traffic.
 

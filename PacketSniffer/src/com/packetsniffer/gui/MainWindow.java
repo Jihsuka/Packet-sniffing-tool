@@ -521,9 +521,12 @@ public class MainWindow extends JFrame {
     }
 
     private void loadSelectedSample() {
-        String[] names = {"Normal traffic", "SYN flood", "Port scan", "Web + DNS", "UDP flood", "IPv6 traffic"};
+        String[] names = {"Normal traffic", "SYN flood", "Port scan", "Web + DNS", "UDP flood",
+                    "IPv6 traffic", "Local/loopback", "DHCP/mDNS", "SSH/admin", "UDP video",
+                    "HTTP keep-alive"};
                 String[] files = {"normal.pcap", "syn-flood.pcap", "port-scan.pcap", "web-dns.pcap",
-                    "udp-flood.pcap", "ipv6.pcap"};
+                    "udp-flood.pcap", "ipv6.pcap", "local-traffic.pcap", "dhcp-mdns.pcap",
+                    "ssh-admin.pcap", "udp-video.pcap", "http-keepalive.pcap"};
         Object choice = JOptionPane.showInputDialog(this,
             "Choose a sample capture:", "Load sample", JOptionPane.QUESTION_MESSAGE,
             null, names, names[0]);
